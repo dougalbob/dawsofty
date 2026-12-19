@@ -13,6 +13,13 @@ const schema = `
     updated_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS release_groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     relative_path TEXT NOT NULL UNIQUE,
@@ -29,6 +36,9 @@ const schema = `
     developer_id TEXT REFERENCES developers(id) ON DELETE SET NULL,
     developer_name TEXT NOT NULL DEFAULT '',
     developer_website TEXT NOT NULL DEFAULT '',
+    release_group_id TEXT REFERENCES release_groups(id) ON DELETE SET NULL,
+    release_group_name TEXT NOT NULL DEFAULT '',
+    current_value_gbp REAL,
     image_path TEXT NOT NULL DEFAULT '',
     related_urls_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
@@ -67,7 +77,17 @@ export function openDatabase(filename) {
   if (!productColumns.has('metadata_reassigned_to')) {
     db.exec('ALTER TABLE products ADD COLUMN metadata_reassigned_to TEXT REFERENCES products(id) ON DELETE SET NULL');
   }
+  if (!productColumns.has('release_group_id')) {
+    db.exec('ALTER TABLE products ADD COLUMN release_group_id TEXT REFERENCES release_groups(id) ON DELETE SET NULL');
+  }
+  if (!productColumns.has('release_group_name')) {
+    db.exec("ALTER TABLE products ADD COLUMN release_group_name TEXT NOT NULL DEFAULT ''");
+  }
+  if (!productColumns.has('current_value_gbp')) {
+    db.exec('ALTER TABLE products ADD COLUMN current_value_gbp REAL');
+  }
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, ?)').run(new Date().toISOString());
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (3, ?)').run(new Date().toISOString());
   return db;
 }
 

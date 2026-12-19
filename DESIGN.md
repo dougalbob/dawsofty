@@ -27,7 +27,11 @@ App-managed product metadata:
 - Installation instructions
 - Software date/version date
 - Reusable developer record and developer website
+- Reusable release-group record
+- Optional current value in GBP
 - One or more related URLs (e.g. demonstrations)
+
+The product detail view places the product image above all product text, preserves its aspect ratio within a responsive frame, and keeps installation instructions collapsed until opened.
 
 A future download feature is not decided and is out of scope for the initial build. Avoid coupling catalogue browsing to direct file downloads so a separate delivery method can be evaluated later.
 

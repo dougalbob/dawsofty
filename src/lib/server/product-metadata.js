@@ -44,11 +44,29 @@ export function normalizeProductMetadata(input) {
     throw new MetadataValidationError('Image action must be keep, replace, or remove.');
   }
 
+  const rawValue = input.currentValueGbp;
+  let currentValueGbp = null;
+  if (rawValue !== undefined && rawValue !== null) {
+    if (typeof rawValue !== 'number' && typeof rawValue !== 'string') {
+      throw new MetadataValidationError('Current value must be a non-negative GBP amount.');
+    }
+    const normalizedValue = typeof rawValue === 'string' ? rawValue.trim() : rawValue;
+    if (normalizedValue !== '') {
+      currentValueGbp = typeof normalizedValue === 'number' ? normalizedValue : Number(normalizedValue);
+      if (!Number.isFinite(currentValueGbp) || currentValueGbp < 0 || currentValueGbp > 1_000_000_000) {
+        throw new MetadataValidationError('Current value must be a non-negative GBP amount.');
+      }
+      currentValueGbp = Math.round(currentValueGbp * 100) / 100;
+    }
+  }
+
   return {
     description: readText(input.description, 'Description', 12000),
     instructions: readText(input.instructions, 'Installation instructions', 12000),
     softwareDate: readText(input.softwareDate ?? input.date, 'Software date/version', 120),
     developerName: readText(input.developerName ?? input.maker, 'Developer', 160),
+    releaseGroupName: readText(input.releaseGroupName, 'Release group', 160),
+    currentValueGbp,
     developerWebsite: validateWebUrl(input.developerWebsite ?? input.website, 'Developer website'),
     relatedUrls: links.map((url, index) => validateWebUrl(url, `Related URL ${index + 1}`)),
     imageAction
@@ -79,6 +97,74 @@ export function ensureDeveloper(db, name, website) {
   db.prepare('INSERT INTO developers (id, name, website, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
     .run(id, name, website, now, now);
   return id;
+}
+
+export function ensureReleaseGroup(db, name) {
+  const normalizedName = readText(name, 'Release group', 160);
+  if (!normalizedName) return null;
+  const existing = db.prepare('SELECT id FROM release_groups WHERE name = ? COLLATE NOCASE').get(normalizedName);
+  const now = new Date().toISOString();
+  if (existing) {
+    db.prepare('UPDATE release_groups SET updated_at = ? WHERE id = ?').run(now, existing.id);
+    return existing.id;
+  }
+  const id = randomUUID();
+  db.prepare('INSERT INTO release_groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+    .run(id, normalizedName, now, now);
+  return id;
+}
+
+export function createReleaseGroup(db, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new MetadataValidationError('Release group details must be an object.');
+  }
+  const name = readText(input.name, 'Release group name', 160);
+  if (!name) throw new MetadataValidationError('Release group name is required.');
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  try {
+    db.prepare('INSERT INTO release_groups (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
+      .run(id, name, now, now);
+  } catch (error) {
+    if (String(error?.code).startsWith('SQLITE_CONSTRAINT')) {
+      const conflict = new Error('A release group with that name already exists.');
+      conflict.code = 'RELEASE_GROUP_CONFLICT';
+      throw conflict;
+    }
+    throw error;
+  }
+  return { id, name, createdAt: now, updatedAt: now };
+}
+
+export function updateReleaseGroup(db, id, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new MetadataValidationError('Release group details must be an object.');
+  }
+  const name = readText(input.name, 'Release group name', 160);
+  if (!name) throw new MetadataValidationError('Release group name is required.');
+  const now = new Date().toISOString();
+  try {
+    const update = db.transaction(() => {
+      const result = db.prepare('UPDATE release_groups SET name = ?, updated_at = ? WHERE id = ?')
+        .run(name, now, id);
+      if (result.changes === 0) return null;
+      db.prepare('UPDATE products SET release_group_name = ?, updated_at = ? WHERE release_group_id = ?')
+        .run(name, now, id);
+      return db.prepare('SELECT id, name, created_at AS createdAt, updated_at AS updatedAt FROM release_groups WHERE id = ?').get(id);
+    });
+    return update();
+  } catch (error) {
+    if (String(error?.code).startsWith('SQLITE_CONSTRAINT')) {
+      const conflict = new Error('A release group with that name already exists.');
+      conflict.code = 'RELEASE_GROUP_CONFLICT';
+      throw conflict;
+    }
+    throw error;
+  }
+}
+
+export function deleteReleaseGroup(db, id) {
+  return db.prepare('DELETE FROM release_groups WHERE id = ?').run(id).changes > 0;
 }
 
 export function createDeveloper(db, details) {

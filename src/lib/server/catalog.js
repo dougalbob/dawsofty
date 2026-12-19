@@ -17,9 +17,11 @@ export function listProducts(db = getDatabase()) {
     SELECT
       products.*,
       COALESCE(NULLIF(developers.name, ''), products.developer_name, '') AS maker,
-      COALESCE(NULLIF(developers.website, ''), products.developer_website, '') AS website
+      COALESCE(NULLIF(developers.website, ''), products.developer_website, '') AS website,
+      COALESCE(NULLIF(release_groups.name, ''), products.release_group_name, '') AS release_group
     FROM products
     LEFT JOIN developers ON developers.id = products.developer_id
+    LEFT JOIN release_groups ON release_groups.id = products.release_group_id
     WHERE products.active = 1
     ORDER BY products.name COLLATE NOCASE, products.relative_path COLLATE NOCASE
   `).all();
@@ -40,6 +42,8 @@ export function listProducts(db = getDatabase()) {
       size: formatArchiveSize(row.archive_size_bytes),
       maker: row.maker,
       website: row.website,
+      releaseGroup: row.release_group,
+      currentValueGbp: row.current_value_gbp,
       kind: files.some((file) => /\.(?:rar|zip|r\d{2,}|z\d{2,})$/i.test(file.name)) ? 'Archive' : 'Library file',
       color: palette[index % palette.length],
       art: '♫',
