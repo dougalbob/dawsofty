@@ -12,14 +12,14 @@ A polished, image-led catalogue for audio software archives stored on an Unraid 
 - An Unraid Docker template will be provided. Documentation and examples must not expose the user's real host paths, emails, or secrets.
 
 ## Source of truth and synchronization
-The mounted directory defines the categories, nested grouping folders, product folders/files, archive names, and archive sizes. The app must reconcile it continually so external filesystem changes are reflected without manually editing catalogue records. Use background scanning with a periodic full reconciliation; filesystem watching may be added for lower latency, with periodic scanning retained as a recovery mechanism. Show last successful scan status.
+The mounted directory defines the categories, nested grouping folders, product folders/files, archive names, and archive sizes. The app must reconcile it continually so external filesystem changes are reflected without manually editing catalogue records. The initial policy is a full background scan every 24 hours, with an admin-triggered rescan control; filesystem watching is not part of the initial policy. Show scan status and the time of the last successful scan.
 
-A product is the lowest-level folder containing files, or a single file where there is no product folder. Intermediate directory levels are dynamic, not hard-coded; categories and subcategories can be added or renamed without code changes. The catalogue browser should present the discovered hierarchy and products in a useful way.
+Product-boundary detection must be configurable rather than hard-coded to one folder depth. Initial default: a leaf folder containing files is a product; a loose file without a product folder is a product on its own. The alternate `archive-folder` rule treats any directory containing a RAR/ZIP archive as a product. Intermediate directory levels are dynamic; categories and subcategories can be added or renamed without code changes. The catalogue browser should present the discovered hierarchy and products in a useful way.
 
 Filesystem-derived fields:
 - Product and folder display names and relative location
 - File list
-- Total archive size, calculated from archive files belonging to the product (including multipart files)
+- Total archive size, calculated from RAR (`.rar`) and ZIP (`.zip`) files belonging to the product, including legacy multipart RAR (`.rNN`) and ZIP (`.zNN`) volumes (case-insensitive extension matching)
 
 App-managed product metadata:
 - Optional product-card image (JPG)
@@ -32,7 +32,7 @@ App-managed product metadata:
 A future download feature is not decided and is out of scope for the initial build. Avoid coupling catalogue browsing to direct file downloads so a separate delivery method can be evaluated later.
 
 ## Identity and reconciliation
-Persist an app-generated product ID so edits remain associated with a product across ordinary scans. A path is not a durable identity: when a folder/file is renamed or moved, reconciliation should preserve metadata when a match is reliable, and must not silently assign metadata in ambiguous cases. Keep unmatched metadata recoverable for admin review rather than destructively deleting it. Filesystem removals should be reflected in the active catalogue.
+Persist an app-generated product ID so edits remain associated with a product across ordinary scans. A path is not a durable identity. Do not automatically transfer metadata when a product's path changes; keep unmatched metadata recoverable for an admin to review and reassign manually rather than destructively deleting it. Filesystem removals should be reflected in the active catalogue.
 
 ## Users and permissions
 - Standard users: browse/search the catalogue and view product details; no edits.
@@ -47,9 +47,7 @@ Maintain `Sandbox.md` for Arena environment issues and resolutions, and `Handoff
 
 ## Out of scope / still open
 - Archive downloads / external download-container integration
-- Whether filesystem watching is needed in addition to periodic scanning
-- Exact scan interval and behavior for ambiguous rename/move matches
 - Backup/export and recovery workflow
-- Fine-grained scan error handling and admin review UX
+- More detailed scan error reporting and audit/history for admin review actions
 - Whether the list view should be grouped by category, sorted by category, or offer both
 - Additional fields beyond those agreed above

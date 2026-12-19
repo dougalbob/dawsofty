@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { closeDatabaseForTests, getDatabase, openDatabase } from '../src/lib/server/database.js';
+import { PUT } from '../src/routes/api/admin/products/[id]/+server.js';
+import { GET as getImage } from '../src/routes/api/products/[id]/image/+server.js';
+
+const adminLocals = { access: { configured: true, authenticated: true, role: 'admin' } };
+
+async function setup() {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'soundvault-admin-route-test-'));
+  const dbPath = path.join(directory, 'soundvault.sqlite');
+  const previousDataDirectory = process.env.SOUNDVAULT_DATA_DIR;
+  const previousDatabasePath = process.env.SOUNDVAULT_DB_PATH;
+  process.env.SOUNDVAULT_DATA_DIR = directory;
+  process.env.SOUNDVAULT_DB_PATH = dbPath;
+
+  const db = openDatabase(dbPath);
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO products (id, relative_path, name, active, created_at, updated_at)
+    VALUES ('product-1', 'Category/Product', 'Product', 1, ?, ?)`).run(now, now);
+  db.close();
+
+  return async () => {
+    closeDatabaseForTests();
+    if (previousDataDirectory === undefined) delete process.env.SOUNDVAULT_DATA_DIR;
+    else process.env.SOUNDVAULT_DATA_DIR = previousDataDirectory;
+    if (previousDatabasePath === undefined) delete process.env.SOUNDVAULT_DB_PATH;
+    else process.env.SOUNDVAULT_DB_PATH = previousDatabasePath;
+    await rm(directory, { recursive: true, force: true });
+  };
+}
+
+test('admin product endpoint persists validated metadata and JPG uploads', async () => {
+  const cleanup = await setup();
+  try {
+    const form = new FormData();
+    form.append('metadata', JSON.stringify({
+      description: 'A saved product description',
+      instructions: 'Install the plugin',
+      softwareDate: '2.4.1',
+      developerName: 'Sound Tools',
+      developerWebsite: 'https://sound.example.invalid',
+      relatedUrls: ['https://sound.example.invalid/demo'],
+      imageAction: 'replace'
+    }));
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x01]);
+    form.append('image', new Blob([jpeg], { type: 'image/jpeg' }), 'cover.jpg');
+
+    const request = new Request('https://catalog.example.invalid/api/admin/products/product-1', {
+      method: 'PUT',
+      headers: { Origin: 'https://catalog.example.invalid' },
+      body: form
+    });
+    const response = await PUT({ params: { id: 'product-1' }, request, locals: adminLocals });
+    assert.equal(response.status, 200);
+    const { product } = await response.json();
+    assert.equal(product.description, 'A saved product description');
+    assert.equal(product.maker, 'Sound Tools');
+    assert.equal(product.date, '2.4.1');
+    assert.equal(product.links.length, 1);
+    assert.match(product.image, /^\/api\/products\/product-1\/image\?v=/);
+    assert.equal(getDatabase().prepare('SELECT COUNT(*) AS count FROM developers').get().count, 1);
+
+    const imageResponse = await getImage({ params: { id: 'product-1' } });
+    assert.equal(imageResponse.status, 200);
+    assert.equal(imageResponse.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(new Uint8Array(await imageResponse.arrayBuffer()), jpeg);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('product metadata endpoint refuses non-admin and cross-origin requests', async () => {
+  const deniedByRole = await PUT({
+    params: { id: 'missing' },
+    request: new Request('https://catalog.example.invalid/api/admin/products/missing', {
+      method: 'PUT',
+      headers: { Origin: 'https://catalog.example.invalid' },
+      body: new FormData()
+    }),
+    locals: { access: { configured: true, authenticated: true, role: 'user' } }
+  });
+  assert.equal(deniedByRole.status, 403);
+
+  const deniedByOrigin = await PUT({
+    params: { id: 'missing' },
+    request: new Request('https://catalog.example.invalid/api/admin/products/missing', {
+      method: 'PUT',
+      headers: { Origin: 'https://attacker.example.invalid' },
+      body: new FormData()
+    }),
+    locals: adminLocals
+  });
+  assert.equal(deniedByOrigin.status, 403);
+});

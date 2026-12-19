@@ -1,0 +1,93 @@
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const schema = `
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE IF NOT EXISTS developers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    website TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    relative_path TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    category_path_json TEXT NOT NULL DEFAULT '[]',
+    files_json TEXT NOT NULL DEFAULT '[]',
+    archive_size_bytes INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    last_seen_scan_id TEXT,
+    metadata_reassigned_to TEXT REFERENCES products(id) ON DELETE SET NULL,
+    description TEXT NOT NULL DEFAULT '',
+    instructions TEXT NOT NULL DEFAULT '',
+    software_date TEXT NOT NULL DEFAULT '',
+    developer_id TEXT REFERENCES developers(id) ON DELETE SET NULL,
+    developer_name TEXT NOT NULL DEFAULT '',
+    developer_website TEXT NOT NULL DEFAULT '',
+    image_path TEXT NOT NULL DEFAULT '',
+    related_urls_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS products_active_name_idx ON products(active, name COLLATE NOCASE);
+  CREATE INDEX IF NOT EXISTS products_last_seen_idx ON products(last_seen_scan_id);
+
+  CREATE TABLE IF NOT EXISTS scan_runs (
+    id TEXT PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    completed_at TEXT,
+    status TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
+    products_found INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT NOT NULL DEFAULT ''
+  );
+
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    applied_at TEXT NOT NULL
+  );
+
+  INSERT OR IGNORE INTO schema_migrations(version, applied_at)
+  VALUES (1, datetime('now'));
+`;
+
+export function openDatabase(filename) {
+  if (filename !== ':memory:') {
+    mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
+  }
+  const db = new Database(filename);
+  db.pragma('journal_mode = WAL');
+  db.exec(schema);
+  const productColumns = new Set(db.pragma('table_info(products)').map((column) => column.name));
+  if (!productColumns.has('metadata_reassigned_to')) {
+    db.exec('ALTER TABLE products ADD COLUMN metadata_reassigned_to TEXT REFERENCES products(id) ON DELETE SET NULL');
+  }
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, ?)').run(new Date().toISOString());
+  return db;
+}
+
+let singleton;
+
+export function getDataDirectory() {
+  const configuredDirectory = (process.env.SOUNDVAULT_DATA_DIR || 'data').trim() || 'data';
+  return path.resolve(configuredDirectory);
+}
+
+export function getDatabase() {
+  if (!singleton) {
+    const configuredPath = (process.env.SOUNDVAULT_DB_PATH || '').trim();
+    const filename = configuredPath || path.join(getDataDirectory(), 'soundvault.sqlite');
+    singleton = openDatabase(filename);
+  }
+  return singleton;
+}
+
+export function closeDatabaseForTests() {
+  singleton?.close();
+  singleton = undefined;
+}

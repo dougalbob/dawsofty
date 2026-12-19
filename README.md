@@ -1,23 +1,44 @@
 # Soundvault
 
-A product-style catalogue for an audio software archive. The long-term source of truth is a directory mounted from Unraid; product metadata and uploaded images will be stored by the app.
+A product-style catalogue for an audio software archive. The long-term source of truth is a directory mounted from Unraid; product metadata and uploaded images are managed by the app.
 
 ## Current status
-The current build is an Arena UI prototype with representative seed data based on the supplied directory tree. It demonstrates top-level category navigation, a developer/vendor view grouped by developer, clickable developer names that filter the library, search, grid/list layouts, product details, archive size fields, and an edit form for JPG image, description, installation instructions, date/version, developer, developer website, and multiple related URLs. Prototype edits are stored in browser localStorage only. This is not production admin access: it does **not yet** scan a directory, use SQLite, provide server-side role checks, authenticate users, or serve archive files.
+
+The app is built on SvelteKit and SQLite, with filesystem scanning, Cloudflare Access JWT validation, admin metadata editing, reusable developer management, JPG uploads, and manual review/reassignment of metadata for moved or renamed products. A production Dockerfile, generic Unraid template, and deployment/backup guide are now included. The image has not yet been built or published; the template's GHCR image reference is a future release target, not a verified package. Do not deploy it until a release is available and verified. Archive delivery is out of scope.
+
+When `SOUNDVAULT_LIBRARY_PATH` is set, the app scans the mounted directory at startup when needed and reconciles it every 24 hours. Admins can request a rescan. Without a configured library, development mode displays illustrative seed data. Production does not substitute the seed catalogue for a missing mount.
 
 ## Run locally
-Requires Node.js 20 or newer.
+
+Requires Node.js 20.19 or newer in the 20.x line, or Node.js 22.12 or newer.
 
 ```sh
 npm install
 npm run dev
 ```
 
-The development server listens on `0.0.0.0` for Arena preview support. Create a production bundle with `npm run build`.
+The development server listens on `0.0.0.0` for Arena preview support. Run `npm run check`, `npm test`, and `npm run build` for validation. Run a built app with `npm start`.
+
+To enable the scanner, copy `.env.example` to `.env` and set `SOUNDVAULT_LIBRARY_PATH` to a test library directory and `SOUNDVAULT_DATA_DIR` to a writable data directory. Never commit real deployment paths or identity values. See the example for supported settings.
+
+## Scanner behavior
+
+- Products default to leaf folders containing files; loose files outside a product folder are individual products. `SOUNDVAULT_PRODUCT_BOUNDARY=archive-folder` switches to treating any directory containing a RAR/ZIP archive as a product.
+- Archive sizes include case-insensitive `.rar` and `.zip` files, legacy multipart RAR volumes such as `.r00`, and multipart ZIP volumes such as `.z01`.
+- Hidden entries and symbolic links are skipped. Filesystem scanning records paths relative to the mounted root, never the host’s absolute mount path.
+- A moved/renamed product gets a new active record; the previous record and its metadata remain inactive for future manual review. The scanner does not guess matches.
+
+## Access and deployment
+
+Production requests are denied unless Cloudflare Access JWT verification is configured. Set `CLOUDFLARE_ACCESS_ISSUER`, `CLOUDFLARE_ACCESS_AUD`, `SOUNDVAULT_ADMIN_EMAILS`, and optionally `SOUNDVAULT_USER_EMAILS` on the server. Admins manage metadata and developers; standard users are read-only. `.env.example` contains placeholders only.
+
+The audio library should be mounted read-only. Persist `/data`, which contains the SQLite database and uploaded JPGs. The container listens on port 3000 and exposes `/healthz` for liveness checks. Do not expose it directly to the public internet; use Cloudflare Access and a trusted reverse-proxy/tunnel configuration. Deployment, Unraid, and backup instructions are in [DEPLOYMENT.md](DEPLOYMENT.md). The template is at [unraid/soundvault.xml](unraid/soundvault.xml).
 
 ## Project notes
-- Design and agreed architecture: [DESIGN.md](DESIGN.md)
+
+- Product goals and agreed architecture: [DESIGN.md](DESIGN.md)
+- Deployment and recovery: [DEPLOYMENT.md](DEPLOYMENT.md)
 - Arena environment notes: [Sandbox.md](Sandbox.md)
 - Next-session context: [Handoff.md](Handoff.md)
 
-Seed data is illustrative and should not be treated as a complete inventory. Do not add real private deployment paths, emails, credentials, or other identifying information to this public repository.
+Do not add real private deployment paths, emails, credentials, or other identifying information to this public repository.
