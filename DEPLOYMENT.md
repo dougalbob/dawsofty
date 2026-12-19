@@ -2,7 +2,7 @@
 
 Soundvault is designed to run as one Node.js container. SQLite and uploaded product images must live in persistent app data; the audio library is mounted read-only. Do not expose the container directly to the public internet. Put it behind Cloudflare Access, which must validate JWT identity server-side in the app as well as gate the origin.
 
-> The image and template are prepared for a future GHCR release. The package URL in the Unraid template is not yet a published, verified release. Do not treat this repository build as a production deployment until an image release is available and verified.
+> The repository includes a GitHub Actions workflow that publishes to GHCR when a version tag such as `v0.1.0` is pushed. The package will be created by the first successful workflow run. Do not install from the Unraid template until that image has been published and verified.
 
 ## Configure Cloudflare Access
 
@@ -54,6 +54,12 @@ docker run -d \
 ```
 
 The private environment file should define the Access issuer, audience, and allowlists, plus any non-default product-boundary setting. Do not put real deployment values into a committed `.env` file. `CLOUDFLARE_ACCESS_AUD` is not a signing secret, but keep deployment configuration out of the repository for privacy and operational hygiene.
+
+## Publish an image to GHCR
+
+`.github/workflows/publish-container.yml` builds and publishes the image when a version tag matching `v*` is pushed. It uses the repository-provided `GITHUB_TOKEN` and grants the workflow `packages: write`; no personal access token is required. The first successful run creates the GHCR package and publishes `latest`, the version tag without the `v` prefix, and a commit-SHA tag.
+
+Before publishing, merge the validated source to the intended release branch, confirm GitHub Actions is enabled for the repository, and review the workflow run after pushing the version tag. Do not push a release tag until the image is intended to go live. Confirm that the published image can be pulled and passes a deployment smoke test before installing it from the Unraid template.
 
 ## Unraid
 

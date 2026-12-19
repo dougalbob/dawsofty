@@ -19,9 +19,9 @@
   <DonateText/>
   <DonateLink/>
   <Requires/>
-  <Config Name="Web UI" Target="3000" Default="3000" Mode="tcp" Description="Soundvault web interface" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
-  <Config Name="Audio software library" Target="/library" Default="" Mode="ro" Description="Read-only mount of the directory to index" Type="Path" Display="always" Required="true" Mask="false"/>
-  <Config Name="Persistent app data" Target="/data" Default="/mnt/user/appdata/soundvault" Mode="rw" Description="SQLite database and uploaded product images; include this directory in backups" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/soundvault</Config>
+  <Config Name="Web UI" Target="3000" Default="1010" Mode="tcp" Description="Soundvault web interface (host port; container listens on 3000)" Type="Port" Display="always" Required="true" Mask="false">1010</Config>
+  <Config Name="Audio software library" Target="/library" Default="/mnt/user/data/DAW original app archives" Mode="ro" Description="Read-only mount of the directory to index" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data/DAW original app archives</Config>
+  <Config Name="Persistent app data" Target="/data" Default="/mnt/user/appdata/dawsoft" Mode="rw" Description="SQLite database and uploaded product images; include this directory in backups" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dawsoft</Config>
   <Config Name="Cloudflare Access issuer" Target="CLOUDFLARE_ACCESS_ISSUER" Default="" Mode="" Description="HTTPS issuer URL for the Cloudflare Access team" Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Cloudflare Access audience" Target="CLOUDFLARE_ACCESS_AUD" Default="" Mode="" Description="Audience tag for this Cloudflare Access application" Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Administrator emails" Target="SOUNDVAULT_ADMIN_EMAILS" Default="" Mode="" Description="Comma-separated admin email allowlist" Type="Variable" Display="always" Required="true" Mask="false"/>

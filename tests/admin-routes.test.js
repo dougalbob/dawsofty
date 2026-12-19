@@ -5,6 +5,11 @@ import path from 'node:path';
 import test from 'node:test';
 import { closeDatabaseForTests, getDatabase, openDatabase } from '../src/lib/server/database.js';
 import { PUT } from '../src/routes/api/admin/products/[id]/+server.js';
+import { GET as getDevelopers, POST as createDeveloper } from '../src/routes/api/admin/developers/+server.js';
+import { GET as getUnmatched } from '../src/routes/api/admin/unmatched/+server.js';
+import { POST as startScan } from '../src/routes/api/admin/scan/+server.js';
+import { GET as getReleaseGroups, POST as createReleaseGroup } from '../src/routes/api/admin/release-groups/+server.js';
+import { DELETE as deleteReleaseGroup, PUT as updateReleaseGroup } from '../src/routes/api/admin/release-groups/[id]/+server.js';
 import { GET as getImage } from '../src/routes/api/products/[id]/image/+server.js';
 
 const adminLocals = { access: { configured: true, authenticated: true, role: 'admin' } };
@@ -41,6 +46,8 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
       description: 'A saved product description',
       instructions: 'Install the plugin',
       softwareDate: '2.4.1',
+      releaseGroupName: 'Ultimate Series',
+      currentValueGbp: 129.99,
       developerName: 'Sound Tools',
       developerWebsite: 'https://sound.example.invalid',
       relatedUrls: ['https://sound.example.invalid/demo'],
@@ -60,9 +67,12 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     assert.equal(product.description, 'A saved product description');
     assert.equal(product.maker, 'Sound Tools');
     assert.equal(product.date, '2.4.1');
+    assert.equal(product.releaseGroup, 'Ultimate Series');
+    assert.equal(product.currentValueGbp, 129.99);
     assert.equal(product.links.length, 1);
     assert.match(product.image, /^\/api\/products\/product-1\/image\?v=/);
     assert.equal(getDatabase().prepare('SELECT COUNT(*) AS count FROM developers').get().count, 1);
+    assert.equal(getDatabase().prepare('SELECT COUNT(*) AS count FROM release_groups').get().count, 1);
 
     const imageResponse = await getImage({ params: { id: 'product-1' } });
     assert.equal(imageResponse.status, 200);
@@ -70,6 +80,80 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     assert.deepEqual(new Uint8Array(await imageResponse.arrayBuffer()), jpeg);
   } finally {
     await cleanup();
+  }
+});
+
+test('release groups can be created, renamed, counted, and removed without losing product labels', async () => {
+  const cleanup = await setup();
+  try {
+    const makeRequest = (url, method, body) => new Request(url, {
+      method,
+      headers: { Origin: 'https://catalog.example.invalid', 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const createResponse = await createReleaseGroup({
+      request: makeRequest('https://catalog.example.invalid/api/admin/release-groups', 'POST', { name: 'Komplete 15' }),
+      locals: adminLocals
+    });
+    assert.equal(createResponse.status, 201);
+    const { releaseGroup } = await createResponse.json();
+
+    const db = getDatabase();
+    db.prepare('UPDATE products SET release_group_id = ?, release_group_name = ? WHERE id = ?')
+      .run(releaseGroup.id, releaseGroup.name, 'product-1');
+    const listResponse = getReleaseGroups({ locals: adminLocals });
+    assert.equal((await listResponse.json()).releaseGroups[0].productCount, 1);
+
+    const updateResponse = await updateReleaseGroup({
+      params: { id: releaseGroup.id },
+      request: makeRequest(`https://catalog.example.invalid/api/admin/release-groups/${releaseGroup.id}`, 'PUT', { name: 'Komplete 15 Collection' }),
+      locals: adminLocals
+    });
+    assert.equal(updateResponse.status, 200);
+
+    const deleteResponse = deleteReleaseGroup({
+      params: { id: releaseGroup.id },
+      request: makeRequest(`https://catalog.example.invalid/api/admin/release-groups/${releaseGroup.id}`, 'DELETE'),
+      locals: adminLocals
+    });
+    assert.equal(deleteResponse.status, 200);
+    const retained = db.prepare('SELECT release_group_id, release_group_name FROM products WHERE id = ?').get('product-1');
+    assert.equal(retained.release_group_id, null);
+    assert.equal(retained.release_group_name, 'Komplete 15 Collection');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('admin endpoints deny unauthenticated and standard-user access', async () => {
+  const userLocals = { access: { configured: true, authenticated: true, role: 'user' } };
+  const unconfiguredLocals = { access: { configured: false, authenticated: false } };
+
+  for (const handler of [getDevelopers, getUnmatched, getReleaseGroups]) {
+    assert.equal(handler({ locals: userLocals }).status, 403);
+    assert.equal(handler({ locals: unconfiguredLocals }).status, 503);
+  }
+
+  const requestFor = (url) => new Request(url, {
+    method: 'POST', headers: { Origin: 'https://catalog.example.invalid' }
+  });
+  for (const [handler, url] of [
+    [createDeveloper, 'https://catalog.example.invalid/api/admin/developers'],
+    [createReleaseGroup, 'https://catalog.example.invalid/api/admin/release-groups'],
+    [startScan, 'https://catalog.example.invalid/api/admin/scan']
+  ]) {
+    assert.equal((await handler({ request: requestFor(url), locals: userLocals })).status, 403);
+    assert.equal((await handler({ request: requestFor(url), locals: unconfiguredLocals })).status, 503);
+  }
+
+  const groupUrl = 'https://catalog.example.invalid/api/admin/release-groups/missing';
+  for (const [handler, method] of [[updateReleaseGroup, 'PUT'], [deleteReleaseGroup, 'DELETE']]) {
+    const request = new Request(groupUrl, {
+      method,
+      headers: { Origin: 'https://catalog.example.invalid', 'Content-Type': 'application/json' },
+      body: method === 'PUT' ? JSON.stringify({ name: 'Unauthorized' }) : undefined
+    });
+    assert.equal((await handler({ params: { id: 'missing' }, request, locals: userLocals })).status, 403);
   }
 });
 

@@ -3,7 +3,7 @@ import { requireAdmin, requireSameOrigin } from '#lib/server/admin-auth.js';
 import { listProducts } from '#lib/server/catalog.js';
 import { getDataDirectory, getDatabase } from '#lib/server/database.js';
 import { ImageValidationError, MAX_PRODUCT_IMAGE_BYTES, removeStoredImage, storeJpegImage } from '#lib/server/images.js';
-import { ensureDeveloper, MetadataValidationError, normalizeProductMetadata } from '#lib/server/product-metadata.js';
+import { ensureDeveloper, ensureReleaseGroup, MetadataValidationError, normalizeProductMetadata } from '#lib/server/product-metadata.js';
 
 const MAX_REQUEST_BYTES = MAX_PRODUCT_IMAGE_BYTES + 256 * 1024;
 
@@ -95,11 +95,12 @@ export async function PUT({ params, request, locals }) {
     const now = new Date().toISOString();
     const save = db.transaction(() => {
       const developerId = ensureDeveloper(db, metadata.developerName, metadata.developerWebsite);
+      const releaseGroupId = ensureReleaseGroup(db, metadata.releaseGroupName);
       db.prepare(`
         UPDATE products
         SET description = ?, instructions = ?, software_date = ?, developer_id = ?,
-            developer_name = ?, developer_website = ?, related_urls_json = ?,
-            image_path = ?, updated_at = ?
+            developer_name = ?, developer_website = ?, release_group_id = ?, release_group_name = ?,
+            current_value_gbp = ?, related_urls_json = ?, image_path = ?, updated_at = ?
         WHERE id = ? AND active = 1
       `).run(
         metadata.description,
@@ -108,6 +109,9 @@ export async function PUT({ params, request, locals }) {
         developerId,
         metadata.developerName,
         metadata.developerWebsite,
+        releaseGroupId,
+        metadata.releaseGroupName,
+        metadata.currentValueGbp,
         JSON.stringify(metadata.relatedUrls),
         nextImagePath,
         now,
