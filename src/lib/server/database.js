@@ -36,6 +36,7 @@ const schema = `
     developer_id TEXT REFERENCES developers(id) ON DELETE SET NULL,
     developer_name TEXT NOT NULL DEFAULT '',
     developer_website TEXT NOT NULL DEFAULT '',
+    product_website TEXT NOT NULL DEFAULT '',
     release_group_id TEXT REFERENCES release_groups(id) ON DELETE SET NULL,
     release_group_name TEXT NOT NULL DEFAULT '',
     current_value_gbp REAL,
@@ -77,6 +78,9 @@ export function openDatabase(filename) {
   if (!productColumns.has('metadata_reassigned_to')) {
     db.exec('ALTER TABLE products ADD COLUMN metadata_reassigned_to TEXT REFERENCES products(id) ON DELETE SET NULL');
   }
+  if (!productColumns.has('product_website')) {
+    db.exec("ALTER TABLE products ADD COLUMN product_website TEXT NOT NULL DEFAULT ''");
+  }
   if (!productColumns.has('release_group_id')) {
     db.exec('ALTER TABLE products ADD COLUMN release_group_id TEXT REFERENCES release_groups(id) ON DELETE SET NULL');
   }
@@ -88,6 +92,7 @@ export function openDatabase(filename) {
   }
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (3, ?)').run(new Date().toISOString());
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (4, ?)').run(new Date().toISOString());
   return db;
 }
 

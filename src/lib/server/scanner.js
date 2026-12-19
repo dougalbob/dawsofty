@@ -73,20 +73,28 @@ function productFromFiles({ relativePath, displayName, files, isFolder = false }
 function collectProducts(tree, boundaryRule) {
   const products = [];
 
+  function allFiles(directory) {
+    return [...directory.files, ...directory.directories.flatMap(allFiles)];
+  }
+
   function visit(directory, isRoot = false) {
     const directFiles = directory.files;
     const hasChildren = directory.directories.length > 0;
+    const segments = directory.relativePath.split('/').filter(Boolean);
+    const irProductFiles = segments.length === 3 && segments[0].toLowerCase() === 'irs' ? allFiles(directory) : [];
+    const isIrProduct = !isRoot && boundaryRule === 'leaf' && irProductFiles.length > 0;
     const isLeafProduct = !isRoot && boundaryRule === 'leaf' && directFiles.length > 0 && !hasChildren;
     const containsArchive = directFiles.some((file) => isArchiveFile(file.name));
     const isArchiveFolderProduct = !isRoot && boundaryRule === 'archive-folder' && containsArchive;
 
-    if (isLeafProduct || isArchiveFolderProduct) {
+    if (isIrProduct || isLeafProduct || isArchiveFolderProduct) {
       products.push(productFromFiles({
         relativePath: directory.relativePath,
         displayName: directory.name,
-        files: directFiles,
+        files: isIrProduct ? irProductFiles : directFiles,
         isFolder: true
       }));
+      if (isIrProduct) return;
     } else {
       // Loose files that do not belong to a product folder remain individual products.
       for (const file of directFiles) {

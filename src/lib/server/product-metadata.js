@@ -68,6 +68,7 @@ export function normalizeProductMetadata(input) {
     releaseGroupName: readText(input.releaseGroupName, 'Release group', 160),
     currentValueGbp,
     developerWebsite: validateWebUrl(input.developerWebsite ?? input.website, 'Developer website'),
+    productWebsite: validateWebUrl(input.productWebsite, 'Product website'),
     relatedUrls: links.map((url, index) => validateWebUrl(url, `Related URL ${index + 1}`)),
     imageAction
   };

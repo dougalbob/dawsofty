@@ -17,7 +17,7 @@ function addProduct(db, { id, relativePath, name, active, description = '', deve
   `).run(id, relativePath, name, active ? 1 : 0, description, developerName, now, now);
 }
 
-test('database migration adds release-group and GBP columns to existing product tables', async () => {
+test('database migration adds product website, release-group, and GBP columns to existing product tables', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'soundvault-migration-test-'));
   const filename = path.join(directory, 'legacy.sqlite');
   try {
@@ -37,6 +37,7 @@ test('database migration adds release-group and GBP columns to existing product 
     const columns = new Set(db.pragma('table_info(products)').map((column) => column.name));
     assert.ok(columns.has('release_group_id'));
     assert.ok(columns.has('release_group_name'));
+    assert.ok(columns.has('product_website'));
     assert.ok(columns.has('current_value_gbp'));
     db.close();
   } finally {
@@ -53,6 +54,11 @@ test('metadata normalization accepts only web URLs and bounded fields', () => {
     () => normalizeProductMetadata({ description: 'x'.repeat(12001) }),
     /too long/
   );
+  assert.throws(
+    () => normalizeProductMetadata({ productWebsite: 'javascript:alert(1)' }),
+    /HTTP or HTTPS/
+  );
+  assert.equal(normalizeProductMetadata({ productWebsite: 'https://example.invalid/product' }).productWebsite, 'https://example.invalid/product');
   assert.deepEqual(
     normalizeProductMetadata({ maker: 'Vendor', links: ['https://example.invalid/watch'] }).relatedUrls,
     ['https://example.invalid/watch']
@@ -95,14 +101,15 @@ test('unmatched metadata is manually transferable without replacing existing met
     addProduct(db, { id: 'old', relativePath: 'Category/Old', name: 'Old Product', active: false, description: 'Saved notes' });
     addProduct(db, { id: 'new', relativePath: 'Category/New', name: 'New Product', active: true });
     const releaseGroupId = ensureReleaseGroup(db, 'Legacy Collection');
-    db.prepare('UPDATE products SET release_group_id = ?, release_group_name = ?, current_value_gbp = ? WHERE id = ?')
-      .run(releaseGroupId, 'Legacy Collection', 42.5, 'old');
+    db.prepare('UPDATE products SET release_group_id = ?, release_group_name = ?, current_value_gbp = ?, product_website = ? WHERE id = ?')
+      .run(releaseGroupId, 'Legacy Collection', 42.5, 'https://vendor.example.invalid/product', 'old');
     assert.equal(listUnmatchedMetadata(db).length, 1);
 
     const product = reassignMetadata(db, 'old', 'new');
     assert.equal(product.description, 'Saved notes');
     assert.equal(product.releaseGroup, 'Legacy Collection');
     assert.equal(product.currentValueGbp, 42.5);
+    assert.equal(product.productWebsite, 'https://vendor.example.invalid/product');
     assert.equal(listUnmatchedMetadata(db).length, 0);
     assert.equal(db.prepare('SELECT metadata_reassigned_to FROM products WHERE id = ?').get('old').metadata_reassigned_to, 'new');
 

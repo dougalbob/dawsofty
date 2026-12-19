@@ -42,6 +42,7 @@ export function listProducts(db = getDatabase()) {
       size: formatArchiveSize(row.archive_size_bytes),
       maker: row.maker,
       website: row.website,
+      productWebsite: row.product_website,
       releaseGroup: row.release_group,
       currentValueGbp: row.current_value_gbp,
       kind: files.some((file) => /\.(?:rar|zip|r\d{2,}|z\d{2,})$/i.test(file.name)) ? 'Archive' : 'Library file',

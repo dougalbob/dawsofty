@@ -99,7 +99,7 @@ export async function PUT({ params, request, locals }) {
       db.prepare(`
         UPDATE products
         SET description = ?, instructions = ?, software_date = ?, developer_id = ?,
-            developer_name = ?, developer_website = ?, release_group_id = ?, release_group_name = ?,
+            developer_name = ?, developer_website = ?, product_website = ?, release_group_id = ?, release_group_name = ?,
             current_value_gbp = ?, related_urls_json = ?, image_path = ?, updated_at = ?
         WHERE id = ? AND active = 1
       `).run(
@@ -109,6 +109,7 @@ export async function PUT({ params, request, locals }) {
         developerId,
         metadata.developerName,
         metadata.developerWebsite,
+        metadata.productWebsite,
         releaseGroupId,
         metadata.releaseGroupName,
         metadata.currentValueGbp,

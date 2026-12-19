@@ -49,6 +49,21 @@ test('leaf rule groups leaf folders and counts RAR, ZIP, and split RAR volumes',
   }
 });
 
+test('nested IR folders keep the actual product folder name and browse path segments', async () => {
+  const f = await fixture();
+  try {
+    const productPath = path.join('IRs', 'Guitar Cab IRs', 'Neutron Studios Quantum Speaker CV30 (Celestion Vintage 30) NAM-ARCADiA');
+    await writeSizedFile(path.join(f.root, productPath, 'Impulse Files', 'cabinet.wav'), 8);
+
+    const [product] = await discoverProducts(f.root);
+    assert.equal(product.name, 'Neutron Studios Quantum Speaker CV30 (Celestion Vintage 30) NAM-ARCADiA');
+    assert.deepEqual(product.categoryPath, ['IRs', 'Guitar Cab IRs']);
+    assert.equal(product.files[0].relativePath, 'Impulse Files/cabinet.wav');
+  } finally {
+    await f.close();
+  }
+});
+
 test('product boundary rule is configurable', async () => {
   const f = await fixture();
   try {
