@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Soundvault</Name>
+  <Repository>ghcr.io/dougalbob/dawsofty:latest</Repository>
+  <Registry>https://github.com/dougalbob/dawsofty/pkgs/container/dawsofty</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/dougalbob/dawsofty/issues</Support>
+  <Project>https://github.com/dougalbob/dawsofty</Project>
+  <Overview>Soundvault catalogs an audio software library mounted read-only into the container. SQLite data and uploaded product images are stored in the persistent app-data directory. Configure Cloudflare Access JWT verification and server-side email allowlists before exposing the web interface. Back up app data before upgrades.</Overview>
+  <Category>MediaApp:Audio</Category>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <ExtraParams>--init</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Web UI" Target="3000" Default="3000" Mode="tcp" Description="Soundvault web interface" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="Audio software library" Target="/library" Default="" Mode="ro" Description="Read-only mount of the directory to index" Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Persistent app data" Target="/data" Default="/mnt/user/appdata/soundvault" Mode="rw" Description="SQLite database and uploaded product images; include this directory in backups" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/soundvault</Config>
+  <Config Name="Cloudflare Access issuer" Target="CLOUDFLARE_ACCESS_ISSUER" Default="" Mode="" Description="HTTPS issuer URL for the Cloudflare Access team" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Cloudflare Access audience" Target="CLOUDFLARE_ACCESS_AUD" Default="" Mode="" Description="Audience tag for this Cloudflare Access application" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Administrator emails" Target="SOUNDVAULT_ADMIN_EMAILS" Default="" Mode="" Description="Comma-separated admin email allowlist" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Standard-user emails" Target="SOUNDVAULT_USER_EMAILS" Default="" Mode="" Description="Optional comma-separated read-only email allowlist" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Product boundary rule" Target="SOUNDVAULT_PRODUCT_BOUNDARY" Default="leaf" Mode="" Description="Use leaf or archive-folder" Type="Variable" Display="always" Required="true" Mask="false">leaf</Config>
+  <Config Name="Library path in container" Target="SOUNDVAULT_LIBRARY_PATH" Default="/library" Mode="" Description="Container path of the read-only library mount" Type="Variable" Display="advanced" Required="true" Mask="false">/library</Config>
+  <Config Name="Data path in container" Target="SOUNDVAULT_DATA_DIR" Default="/data" Mode="" Description="Container path of the persistent app-data mount" Type="Variable" Display="advanced" Required="true" Mask="false">/data</Config>
+</Container>

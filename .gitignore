@@ -1,4 +1,6 @@
 node_modules/
+.svelte-kit/
+build/
 dist/
 .env
 .env.*
@@ -6,3 +8,7 @@ dist/
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+data/

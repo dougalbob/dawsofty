@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile, rename } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { openDatabase } from '../src/lib/server/database.js';
+import { discoverProducts, isArchiveFile, scanLibrary } from '../src/lib/server/scanner.js';
+
+async function fixture() {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'soundvault-test-'));
+  const root = path.join(temporaryDirectory, 'library');
+  await mkdir(root);
+  const db = openDatabase(path.join(temporaryDirectory, 'soundvault.sqlite'));
+  return {
+    root,
+    db,
+    async close() {
+      db.close();
+      await rm(temporaryDirectory, { recursive: true, force: true });
+    }
+  };
+}
+
+async function writeSizedFile(filename, bytes) {
+  await mkdir(path.dirname(filename), { recursive: true });
+  await writeFile(filename, Buffer.alloc(bytes, 1));
+}
+
+test('leaf rule groups leaf folders and counts RAR, ZIP, and split RAR volumes', async () => {
+  const f = await fixture();
+  try {
+    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'synth.part01.RAR'), 3);
+    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'synth.r00'), 5);
+    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'extra.ZIP'), 7);
+    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'extra.z01'), 4);
+    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'readme.txt'), 2);
+    await writeSizedFile(path.join(f.root, 'loose.ZIP'), 11);
+
+    const products = await discoverProducts(f.root);
+    assert.equal(products.length, 2);
+    const folderProduct = products.find((product) => product.name === 'Synth');
+    const looseProduct = products.find((product) => product.name === 'loose');
+    assert.deepEqual(folderProduct.categoryPath, ['Instruments', 'SynthCo']);
+    assert.equal(folderProduct.archiveSizeBytes, 19);
+    assert.equal(folderProduct.files.length, 5);
+    assert.equal(looseProduct.archiveSizeBytes, 11);
+  } finally {
+    await f.close();
+  }
+});
+
+test('product boundary rule is configurable', async () => {
+  const f = await fixture();
+  try {
+    await writeSizedFile(path.join(f.root, 'Collection', 'main.zip'), 4);
+    await writeSizedFile(path.join(f.root, 'Collection', 'Nested', 'nested.rar'), 6);
+
+    const leafProducts = await discoverProducts(f.root, 'leaf');
+    const archiveFolderProducts = await discoverProducts(f.root, 'archive-folder');
+    assert.equal(leafProducts.length, 2);
+    assert.equal(archiveFolderProducts.length, 2);
+    assert.ok(archiveFolderProducts.some((product) => product.name === 'Collection'));
+    await assert.rejects(discoverProducts(f.root, 'unsupported'), /Unsupported product boundary/);
+  } finally {
+    await f.close();
+  }
+});
+
+test('renames create an unmatched metadata record for manual reassignment', async () => {
+  const f = await fixture();
+  try {
+    const oldProductPath = path.join(f.root, 'Category', 'Old Product');
+    await writeSizedFile(path.join(oldProductPath, 'bundle.rar'), 12);
+    await scanLibrary({ db: f.db, libraryRoot: f.root });
+
+    const old = f.db.prepare('SELECT id FROM products WHERE active = 1').get();
+    f.db.prepare('UPDATE products SET description = ? WHERE id = ?').run('Keep these notes', old.id);
+    await rename(oldProductPath, path.join(f.root, 'Category', 'Renamed Product'));
+    await scanLibrary({ db: f.db, libraryRoot: f.root });
+
+    const oldRow = f.db.prepare('SELECT active, description FROM products WHERE id = ?').get(old.id);
+    const newRow = f.db.prepare('SELECT id, active FROM products WHERE relative_path = ?').get('Category/Renamed Product');
+    assert.equal(oldRow.active, 0);
+    assert.equal(oldRow.description, 'Keep these notes');
+    assert.equal(newRow.active, 1);
+    assert.notEqual(newRow.id, old.id);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a failed scan preserves the previous active catalogue', async () => {
+  const f = await fixture();
+  try {
+    await writeSizedFile(path.join(f.root, 'Product', 'bundle.rar'), 12);
+    await scanLibrary({ db: f.db, libraryRoot: f.root });
+
+    await assert.rejects(
+      scanLibrary({ db: f.db, libraryRoot: path.join(f.root, 'missing') }),
+      /Library scan failed/
+    );
+    assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM products WHERE active = 1').get().count, 1);
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS count FROM scan_runs WHERE status = 'failed'").get().count, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('archive matching is case-insensitive and recognizes legacy RAR volumes', () => {
+  assert.equal(isArchiveFile('bundle.RAR'), true);
+  assert.equal(isArchiveFile('bundle.zip'), true);
+  assert.equal(isArchiveFile('bundle.r00'), true);
+  assert.equal(isArchiveFile('bundle.z01'), true);
+  assert.equal(isArchiveFile('notes.txt'), false);
+});
