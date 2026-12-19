@@ -5,6 +5,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { closeDatabaseForTests, getDatabase, openDatabase } from '../src/lib/server/database.js';
 import { PUT } from '../src/routes/api/admin/products/[id]/+server.js';
+import { GET as getDevelopers, POST as createDeveloper } from '../src/routes/api/admin/developers/+server.js';
+import { GET as getUnmatched } from '../src/routes/api/admin/unmatched/+server.js';
+import { POST as startScan } from '../src/routes/api/admin/scan/+server.js';
 import { GET as getImage } from '../src/routes/api/products/[id]/image/+server.js';
 
 const adminLocals = { access: { configured: true, authenticated: true, role: 'admin' } };
@@ -70,6 +73,27 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     assert.deepEqual(new Uint8Array(await imageResponse.arrayBuffer()), jpeg);
   } finally {
     await cleanup();
+  }
+});
+
+test('admin endpoints deny unauthenticated and standard-user access', async () => {
+  const userLocals = { access: { configured: true, authenticated: true, role: 'user' } };
+  const unconfiguredLocals = { access: { configured: false, authenticated: false } };
+
+  for (const handler of [getDevelopers, getUnmatched]) {
+    assert.equal(handler({ locals: userLocals }).status, 403);
+    assert.equal(handler({ locals: unconfiguredLocals }).status, 503);
+  }
+
+  const requestFor = (url) => new Request(url, {
+    method: 'POST', headers: { Origin: 'https://catalog.example.invalid' }
+  });
+  for (const [handler, url] of [
+    [createDeveloper, 'https://catalog.example.invalid/api/admin/developers'],
+    [startScan, 'https://catalog.example.invalid/api/admin/scan']
+  ]) {
+    assert.equal((await handler({ request: requestFor(url), locals: userLocals })).status, 403);
+    assert.equal((await handler({ request: requestFor(url), locals: unconfiguredLocals })).status, 503);
   }
 });
 
