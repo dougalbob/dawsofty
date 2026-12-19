@@ -10,7 +10,7 @@ export function listUnmatchedMetadata(db) {
       AND (
         products.description <> '' OR products.instructions <> '' OR products.software_date <> '' OR
         products.developer_id IS NOT NULL OR products.developer_name <> '' OR
-        products.developer_website <> '' OR products.release_group_id IS NOT NULL OR
+        products.developer_website <> '' OR products.product_website <> '' OR products.release_group_id IS NOT NULL OR
         products.release_group_name <> '' OR products.current_value_gbp IS NOT NULL OR
         products.image_path <> '' OR products.related_urls_json <> '[]'
       )
@@ -30,6 +30,7 @@ export function listUnmatchedMetadata(db) {
     softwareDate: row.software_date,
     developer: row.maker,
     developerWebsite: row.developer_website,
+    productWebsite: row.product_website,
     releaseGroup: row.release_group_name,
     currentValueGbp: row.current_value_gbp,
     relatedUrls: JSON.parse(row.related_urls_json),
@@ -61,7 +62,7 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
 
   const targetHasMetadata = Boolean(
     target.description || target.instructions || target.software_date || target.developer_id ||
-      target.developer_name || target.developer_website || target.release_group_id ||
+      target.developer_name || target.developer_website || target.product_website || target.release_group_id ||
       target.release_group_name || target.current_value_gbp !== null || target.image_path ||
       (target.related_urls_json && target.related_urls_json !== '[]')
   );
@@ -74,7 +75,7 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
     db.prepare(`
       UPDATE products SET
         description = ?, instructions = ?, software_date = ?, developer_id = ?,
-        developer_name = ?, developer_website = ?, release_group_id = ?, release_group_name = ?,
+        developer_name = ?, developer_website = ?, product_website = ?, release_group_id = ?, release_group_name = ?,
         current_value_gbp = ?, image_path = ?, related_urls_json = ?, updated_at = ?
       WHERE id = ? AND active = 1
     `).run(
@@ -84,6 +85,7 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
       source.developer_id,
       source.developer_name,
       source.developer_website,
+      source.product_website,
       source.release_group_id,
       source.release_group_name,
       source.current_value_gbp,

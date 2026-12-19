@@ -14,7 +14,7 @@ A polished, image-led catalogue for audio software archives stored on an Unraid 
 ## Source of truth and synchronization
 The mounted directory defines the categories, nested grouping folders, product folders/files, archive names, and archive sizes. The app must reconcile it continually so external filesystem changes are reflected without manually editing catalogue records. The initial policy is a full background scan every 24 hours, with an admin-triggered rescan control; filesystem watching is not part of the initial policy. Show scan status and the time of the last successful scan.
 
-Product-boundary detection must be configurable rather than hard-coded to one folder depth. Initial default: a leaf folder containing files is a product; a loose file without a product folder is a product on its own. The alternate `archive-folder` rule treats any directory containing a RAR/ZIP archive as a product. Intermediate directory levels are dynamic; categories and subcategories can be added or renamed without code changes. The catalogue browser should present the discovered hierarchy and products in a useful way.
+Product-boundary detection must be configurable rather than hard-coded to one folder depth. Initial default: a leaf folder containing files is a product; a loose file without a product folder is a product on its own. The alternate `archive-folder` rule treats any directory containing a RAR/ZIP archive as a product. In the `IRs/<IR type>/<product>` hierarchy, the folder directly below an IR type is the product boundary; include any files beneath that product folder. Intermediate directory levels are dynamic; categories and subcategories can be added or renamed without code changes. The catalogue browser drills into the discovered hierarchy and products.
 
 Filesystem-derived fields:
 - Product and folder display names and relative location
@@ -26,7 +26,8 @@ App-managed product metadata:
 - Additional description
 - Installation instructions
 - Software date/version date
-- Reusable developer record and developer website
+- Reusable developer record and vendor website, shared across products by the same developer
+- Product-specific website URL
 - Reusable release-group record
 - Optional current value in GBP
 - One or more related URLs (e.g. demonstrations)

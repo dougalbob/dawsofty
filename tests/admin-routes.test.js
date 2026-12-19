@@ -50,6 +50,7 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
       currentValueGbp: 129.99,
       developerName: 'Sound Tools',
       developerWebsite: 'https://sound.example.invalid',
+      productWebsite: 'https://sound.example.invalid/plugins/product',
       relatedUrls: ['https://sound.example.invalid/demo'],
       imageAction: 'replace'
     }));
@@ -66,6 +67,8 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     const { product } = await response.json();
     assert.equal(product.description, 'A saved product description');
     assert.equal(product.maker, 'Sound Tools');
+    assert.equal(product.website, 'https://sound.example.invalid/');
+    assert.equal(product.productWebsite, 'https://sound.example.invalid/plugins/product');
     assert.equal(product.date, '2.4.1');
     assert.equal(product.releaseGroup, 'Ultimate Series');
     assert.equal(product.currentValueGbp, 129.99);
