@@ -5,8 +5,9 @@ Soundvault (`dougalbob/dawsofty`): a product-style catalogue for audio software 
 
 ## Session / delivery status
 - Current working branch is `arena/8316d59a-dawsofty` (branched from `b477fc7956e58785ba3f69db0d754ec840b8193a` on `main`). Do not rename or switch branches.
-- This session is preparing a pull request for the implemented app, documentation, and packaging. Record the resulting PR number, merge commit, and final merge status here before handoff.
-- User plans to continue in a new Arena session after this PR is merged.
+- Delivery PR: [#3](https://github.com/dougalbob/dawsofty/pull/3), titled “Build Soundvault catalog and deployment foundation.” It is the PR for the app, docs, tests, and packaging completed in this branch.
+- The user asked to merge this PR and continue in a new Arena session. GitHub reports no configured/reported status checks for the branch; local validation results are recorded below.
+- Next session: start by checking the PR/merge status, then continue Docker-enabled image verification and remaining route-level authorization coverage. Do not publish an image without the user's confirmation.
 
 ## Agreed product and architecture decisions
 - The mounted Unraid directory is the source of truth for categories, hierarchy, products, filenames, and archive sizes.
