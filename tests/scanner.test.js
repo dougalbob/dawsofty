@@ -54,6 +54,27 @@ test('folders with distinct archive sets create separate products and group part
   }
 });
 
+test('Neural DSP R2R archives in a Guitar folder become individual products', async () => {
+  const f = await fixture();
+  try {
+    const folder = path.join(f.root, 'Guitar Amp Modellers', 'Neural DSP', 'Guitar');
+    const archiveNames = [
+      'Neural DSP Archetype Misha Mansoor X v1.0.1-R2R.rar',
+      'Neural DSP Archetype Nolly X v1.0.2-R2R.rar',
+      'Neural DSP Archetype Petrucci X v1.0.0-R2R.rar',
+      'Neural DSP Parallax X v1.0.0-R2R.rar'
+    ];
+    for (const name of archiveNames) await writeSizedFile(path.join(folder, name), 10);
+
+    const products = await discoverProducts(f.root);
+    assert.equal(products.length, archiveNames.length);
+    assert.deepEqual(products.map((product) => product.name).sort(), archiveNames.map((name) => name.slice(0, -4)).sort());
+    assert.ok(products.every((product) => product.files.length === 1));
+  } finally {
+    await f.close();
+  }
+});
+
 test('legacy RAR .rNN volumes are grouped with their matching base archive', async () => {
   const f = await fixture();
   try {
