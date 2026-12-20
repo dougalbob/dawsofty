@@ -1,0 +1,52 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Installing SDX and EZD drum expansion packs</title>
+<style>
+body{font:16px/1.6 system-ui,Segoe UI,Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#222}
+h1{font-size:2rem;margin-bottom:.2em} h2{margin-top:2em;border-bottom:1px solid #ddd;padding-bottom:.2em}
+h3{margin-top:1.6em} code{background:#f3f3f3;padding:2px 5px;border-radius:4px;font-size:.92em}
+pre{background:#f3f3f3;padding:12px;border-radius:6px;overflow:auto} pre code{background:none;padding:0}
+img{max-width:100%;border:1px solid #ddd;border-radius:6px;margin:12px 0;display:block}
+</style></head><body><h1>Installing SDX and EZD drum expansion packs (Windows)</h1>
+<p>This guide applies to all Superior Drummer (SDX) and EZ Drummer (EZD) expansion packs. The example throughout is <strong>EZX3_DryDrums</strong>.</p>
+<h2>Before you start</h2>
+<ul>
+<li>Close your DAW before you move any files.</li>
+<li>Have the expansion pack archive ready to extract.</li>
+</ul>
+<h2>Steps</h2>
+<h3>1. Extract the expansion pack</h3>
+<p>Extract the archive until you have a folder similar to the one below.</p>
+<p><img alt="The extracted expansion pack, showing the EZX3_DryDrums and Midi folders" src="images/sdx-ezd-01-extracted-pack.png" /></p>
+<p>Depending on the release, the MIDI files may be inside the <code>EZX3_Expansion</code> folder. The process is the same.</p>
+<h3>2. Check the pack folder contents</h3>
+<p>The <code>EZX3_DryDrums</code> folder should contain these folders and files:</p>
+<ul>
+<li><code>GraphicsV3</code> and <code>GraphicsV4X</code></li>
+<li><code>Sounds</code></li>
+<li><code>Aversion</code>, <code>Configs</code>, <code>Name</code> and <code>soundDB</code></li>
+</ul>
+<p><img alt="The contents of the EZX3_DryDrums folder" src="images/sdx-ezd-02-pack-contents.png" /></p>
+<p>You may also see <code>Installer.exe</code> and <code>unst.exe</code>. You can ignore them: the expansion packs are already patched, so you only need to move the folders.</p>
+<h3>3. Move the pack folder into EZDrummer</h3>
+<p>Move the <code>EZX3_DryDrums</code> folder to this directory:</p>
+<pre><code>C:\Toontrack\EZDrummer
+</code></pre>
+<p>All Toontrack expansions live in this directory.</p>
+<p><img alt="The EZDrummer folder, with the pack folder moved into it" src="images/sdx-ezd-03-move-pack-folder.png" /></p>
+<h3>4. Move the MIDI folders</h3>
+<p>The <code>Midi</code> folder inside the expansion pack contains two to four folders. Move each of them into the global Midi folder:</p>
+<pre><code>C:\Toontrack\EZDrummer\Midi
+</code></pre>
+<p><img alt="The Midi folder inside the expansion pack" src="images/sdx-ezd-04-pack-midi-folder.png" /></p>
+<p>Follow these rules when you move them:</p>
+<ul>
+<li>The first folder is usually named <code>03@_EZX_LIBRARIES</code>. It should appear <strong>only once</strong> in the global Midi folder. If you have already installed an expansion pack, do not move a second copy.</li>
+<li>For this example, move only the pack-specific folder, <code>1956@EZX_DRY</code>, along with any others the pack contains.</li>
+</ul>
+<p><img alt="The EZDrummer folder, showing where the Midi folder sits" src="images/sdx-ezd-05-move-midi-folders.png" /></p>
+<h3>5. Check the global Midi folder</h3>
+<p>Your global Midi folder should look like the example below. There should be a single <code>03@_EZX_LIBRARIES</code> folder. If this is your first expansion pack, you will see only <code>03@_EZX_LIBRARIES</code> and <code>1956@EZX_DRY</code>. Other packs will add more folders.</p>
+<p><img alt="The global Midi folder with a single 03@_EZX_LIBRARIES folder" src="images/sdx-ezd-06-global-midi-folder.png" /></p>
+<h3>6. Restart your DAW</h3>
+<p>Restart your DAW. Superior Drummer should now show the new expansion pack and its MIDI files.</p>
+<p>That is all there is to it.</p></body></html>
