@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import packageInfo from '../package.json';
   import { categories as seedCategories, products as seedProducts } from './catalog.js';
 
   export let catalog = { configured: false, products: [] };
@@ -447,7 +448,7 @@
 <svelte:head><title>Soundvault — Audio Library</title><meta name="description" content="Your audio production library, beautifully organized." /></svelte:head>
 <div class="app-shell">
   <aside class="sidebar">
-    <a class="brand" href="#top" onclick={() => selected = null}><span class="brand-mark">s</span><span>soundvault<span class="brand-dot">.</span></span></a>
+    <a class="brand" href="#top" onclick={() => selected = null}><span class="brand-mark">s</span><span class="brand-wordmark"><span>soundvault<span class="brand-dot">.</span></span><small>v{packageInfo.version}</small></span></a>
     <div class="workspace"><div class="workspace-avatar">S</div><div><strong>Studio library</strong><small>Personal collection</small></div><span class="chevron">⌄</span></div>
     <div class="nav-label">LIBRARY</div>
     <nav><button class:active={!vendorMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button><button class:active={releaseGroupMode} class="nav-item" onclick={openReleaseGroupManager}><span class="nav-icon">▤</span><span>Manage release groups</span><span class="nav-count">{releaseGroups.length}</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
