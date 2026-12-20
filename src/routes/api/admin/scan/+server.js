@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { requireAdmin, requireSameOrigin } from '#lib/server/admin-auth.js';
 import { getDatabase } from '#lib/server/database.js';
+import { getBackupDirectory } from '#lib/server/backup.js';
 import { scanLibrary } from '#lib/server/scanner.js';
 
 export function POST({ request, locals }) {
@@ -19,7 +20,8 @@ export function POST({ request, locals }) {
   const scan = scanLibrary({
     db,
     libraryRoot,
-    boundaryRule: (process.env.SOUNDVAULT_PRODUCT_BOUNDARY || 'leaf').trim() || 'leaf'
+    boundaryRule: (process.env.SOUNDVAULT_PRODUCT_BOUNDARY || 'leaf').trim() || 'leaf',
+    excludePaths: [getBackupDirectory()]
   });
   scan.catch(() => {});
   return json({ message: 'Library scan started.' }, { status: 202 });

@@ -1,5 +1,6 @@
 import { getDatabase } from './database.js';
 import { scanLibrary } from './scanner.js';
+import { getBackupDirectory } from './backup.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const startedKey = Symbol.for('soundvault.scanner.scheduler.started');
@@ -31,7 +32,8 @@ export function startScannerScheduler() {
       await scanLibrary({
         db,
         libraryRoot,
-        boundaryRule: process.env.SOUNDVAULT_PRODUCT_BOUNDARY || 'leaf'
+        boundaryRule: process.env.SOUNDVAULT_PRODUCT_BOUNDARY || 'leaf',
+        excludePaths: [getBackupDirectory()]
       });
     } catch {
       // The scan run records a generic failure message without exposing the mounted path.

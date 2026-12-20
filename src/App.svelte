@@ -26,9 +26,11 @@
   let developerMode = false;
   let developerDraft = { id: '', name: '', website: '' };
   let developerMessage = '';
-  let releaseGroupMode = false;
-  let currencyMode = false;
+  let adminMode = false;
+  let adminSection = 'currency';
   let currencyMessage = '';
+  let backupState = { backups: [], running: false, intervalHours: 0, intervalOptions: {}, lastRunAt: null };
+  let backupMessage = '';
   let releaseGroups = [];
   let releaseGroupDraft = { id: '', name: '' };
   let releaseGroupMessage = '';
@@ -204,7 +206,7 @@
 
   async function openUnmatched() {
     unmatchedMode = true;
-    releaseGroupMode = false; currencyMode = false;
+    adminMode = false;
     developerMode = false;
     vendorMode = false;
     selectedVendor = '';
@@ -240,7 +242,7 @@
 
   async function openDeveloperManager() {
     developerMode = true;
-    releaseGroupMode = false; currencyMode = false;
+    adminMode = false;
     vendorMode = false;
     selectedVendor = '';
     unmatchedMode = false;
@@ -307,7 +309,8 @@
   }
 
   async function openReleaseGroupManager() {
-    releaseGroupMode = true;
+    adminMode = true;
+    adminSection = 'release-groups';
     developerMode = false;
     vendorMode = false;
     selectedVendor = '';
@@ -368,11 +371,11 @@
     }
   }
 
-  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; unmatchedMode = false; developerMode = false; releaseGroupMode = false; currencyMode = false; }
+  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
   function openLibraryFolder(name) { activeGroupPath = [...activeGroupPath, name]; selected = null; }
   function setLibraryFolderDepth(depth) { activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
-  function openVendors() { vendorMode = true; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; releaseGroupMode = false; currencyMode = false; }
-  function filterVendor(name) { vendorMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; releaseGroupMode = false; currencyMode = false; }
+  function openVendors() { vendorMode = true; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function filterVendor(name) { vendorMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
   async function beginEdit() {
     editDraft = {
       ...selected,
@@ -409,16 +412,22 @@
     editDraft.currentValueGbp = eurToWholePounds(editDraft.currentValueGbp, eurRateNumber);
   }
 
-  async function openCurrencyManager() {
-    currencyMode = true;
+  async function openAdmin(section = 'currency') {
+    adminMode = true;
+    adminSection = section;
     developerMode = false;
-    releaseGroupMode = false;
     vendorMode = false;
     selectedVendor = '';
     unmatchedMode = false;
     active = 'All library';
     activeGroupPath = [];
     selected = null;
+    if (section === 'currency') await loadCurrencyRate();
+    else if (section === 'release-groups') await openReleaseGroupManager();
+    else if (section === 'backups') await loadBackups();
+  }
+
+  async function loadCurrencyRate() {
     currencyMessage = '';
     try {
       const response = await fetch('/api/admin/settings');
@@ -428,6 +437,57 @@
     } catch (error) {
       currencyMessage = error.message;
     }
+  }
+
+  async function loadBackups() {
+    try {
+      const response = await fetch('/api/admin/backups');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not load backups (${response.status}).`);
+      backupState = result;
+    } catch (error) {
+      backupMessage = error.message;
+    }
+  }
+
+  async function runBackupNow() {
+    backupMessage = '';
+    const previousRun = backupState.lastRunAt;
+    try {
+      const response = await fetch('/api/admin/backups', { method: 'POST' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not start the backup (${response.status}).`);
+      backupMessage = 'Backup started. This list updates when it finishes.';
+      await pollBackups(previousRun, 60);
+    } catch (error) {
+      backupMessage = error.message;
+    }
+  }
+
+  async function pollBackups(previousRun, attemptsLeft) {
+    await loadBackups();
+    if (backupState.running && attemptsLeft > 0) {
+      setTimeout(() => pollBackups(previousRun, attemptsLeft - 1), 3000);
+    } else if (!backupState.running) {
+      backupMessage = backupState.lastRunAt !== previousRun ? 'Backup complete.' : 'The backup did not complete. Check the server logs and backup folder.';
+    }
+  }
+
+  async function saveBackupSchedule(value) {
+    backupMessage = '';
+    try {
+      const response = await fetch('/api/admin/backups/schedule', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ intervalHours: Number(value) })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not save the schedule (${response.status}).`);
+      backupMessage = 'Backup schedule saved.';
+    } catch (error) {
+      backupMessage = error.message;
+    }
+    await loadBackups();
   }
 
   async function saveEurToGbpRate() {
@@ -602,8 +662,8 @@
     <a class="brand" href="#top" onclick={() => selected = null}><span class="brand-mark">s</span><span class="brand-wordmark"><span>soundvault<span class="brand-dot">.</span></span><small>v{packageInfo.version}</small></span></a>
     <div class="workspace"><div class="workspace-avatar">S</div><div><strong>Studio library</strong><small>Personal collection</small></div><span class="chevron">⌄</span></div>
     <div class="nav-label">LIBRARY</div>
-    <nav><button class:active={!vendorMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button><button class:active={releaseGroupMode} class="nav-item" onclick={openReleaseGroupManager}><span class="nav-icon">▤</span><span>Manage release groups</span><span class="nav-count">{releaseGroups.length}</span></button><button class:active={currencyMode} class="nav-item" onclick={openCurrencyManager}><span class="nav-icon">£</span><span>Currency rate</span><span class="nav-count">€</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
-    <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button class="profile"><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
+    <nav><button class:active={!vendorMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
+    <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button class="profile" class:active={adminMode} title={role === 'admin' ? 'Open the admin panel' : undefined} onclick={() => role === 'admin' && openAdmin('currency')}><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
   </aside>
   <main id="top" class="main">
     <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : active}</strong></div><div class="top-actions"><button class="icon-btn" aria-label="Help">?</button><button class="icon-btn theme-btn" aria-label="Theme">◐</button><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
@@ -614,21 +674,38 @@
       <section class="page-heading"><div><div class="eyebrow">ADMIN REVIEW</div><h1>Unmatched metadata</h1><p class="subheading">Metadata from moved or removed products stays here until you choose where it belongs.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{unmatched.length}</span><span>records<br/>to review</span></div></div></section>
       {#if unmatchedMessage}<p class="review-message" role="status">{unmatchedMessage}</p>{/if}
       {#if unmatched.length}<div class="unmatched-list">{#each unmatched as item (item.id)}<article class="unmatched-card"><div class="unmatched-record"><div class="eyebrow">UNMATCHED METADATA</div><h2>{item.name}</h2><p class="unmatched-path">{item.relativePath}</p>{#if item.developer}<p><strong>Developer</strong> · {item.developer}</p>{/if}{#if item.description}<p>{item.description}</p>{/if}<small>{item.files.length} files · {item.size} archive data{item.hasImage ? ' · image attached' : ''}</small></div><div class="unmatched-action"><label for={`target-${item.id}`}>Reassign metadata to</label><select id={`target-${item.id}`} value={reassignTargets[item.id] || ''} onchange={(event) => reassignTargets = { ...reassignTargets, [item.id]: event.currentTarget.value }}><option value="">Choose active product</option>{#each activeProducts as target}<option value={target.id}>{target.name} — {target.relativePath}</option>{/each}</select><button class="save-btn" disabled={!reassignTargets[item.id]} onclick={() => reassignProduct(item)}>Reassign metadata</button></div></article>{/each}</div>{:else if !unmatchedMessage}<div class="empty-state"><div>✓</div><h3>No unmatched metadata</h3><p>When a product path changes, saved notes will be kept here for review.</p></div>{/if}
-    {:else if currencyMode}
-      <section class="page-heading"><div><div class="eyebrow">ADMIN SETTINGS</div><h1>Currency rate</h1><p class="subheading">Set the euro to pound rate used by the € button in the product editor. Converted values round to the nearest pound.</p></div></section>
-      {#if currencyMessage}<p class="review-message" role="status">{currencyMessage}</p>{/if}
-      <form class="developer-form" onsubmit={(event) => { event.preventDefault(); saveEurToGbpRate(); }}><div><label for="eur-gbp-rate">EUR → GBP rate</label><input id="eur-gbp-rate" type="number" min="0" step="0.0001" bind:value={eurToGbpRate} placeholder="e.g. 0.85"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">Save rate</button></div></form>
-      <p class="review-message">Example: at a rate of 0.85, €200 becomes £170.</p>
+    {:else if adminMode}
+      <section class="page-heading"><div><div class="eyebrow">ADMINISTRATION</div><h1>Admin</h1><p class="subheading">Currency, release groups, and backups for this library.</p></div></section>
+      <nav class="admin-tabs" aria-label="Admin sections"><button class:active={adminSection === 'currency'} onclick={() => openAdmin('currency')}>Currency rate</button><button class:active={adminSection === 'release-groups'} onclick={() => openAdmin('release-groups')}>Release groups</button><button class:active={adminSection === 'backups'} onclick={() => openAdmin('backups')}>Backups</button></nav>
+      {#if adminSection === 'currency'}
+        {#if currencyMessage}<p class="review-message" role="status">{currencyMessage}</p>{/if}
+        <form class="developer-form" onsubmit={(event) => { event.preventDefault(); saveEurToGbpRate(); }}><div><label for="eur-gbp-rate">EUR → GBP rate</label><input id="eur-gbp-rate" type="number" min="0" step="0.0001" bind:value={eurToGbpRate} placeholder="e.g. 0.85"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">Save rate</button></div></form>
+        <p class="review-message">Used by the € button in the product editor. Example: at a rate of 0.85, €200 becomes £170. Converted values round to the nearest pound.</p>
+      {:else if adminSection === 'release-groups'}
+      {#if releaseGroupMessage}<p class="review-message" role="status">{releaseGroupMessage}</p>{/if}
+      <form class="release-group-form" onsubmit={saveReleaseGroup}><div><label for="release-group-name">Release group name</label><input id="release-group-name" bind:value={releaseGroupDraft.name} required maxlength="160" placeholder="e.g. Komplete 15"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">{releaseGroupDraft.id ? 'Save release group' : 'Add release group'}</button>{#if releaseGroupDraft.id}<button type="button" class="cancel-btn" onclick={() => releaseGroupDraft = { id: '', name: '' }}>Cancel</button>{/if}</div></form>
+      {#if releaseGroups.length}<div class="developer-list">{#each releaseGroups as releaseGroup (releaseGroup.id)}<article class="developer-row"><div><strong>{releaseGroup.name}</strong><small>{releaseGroup.productCount} active {releaseGroup.productCount === 1 ? 'product' : 'products'}</small></div><div class="developer-actions"><button class="cancel-btn" onclick={() => editReleaseGroup(releaseGroup)}>Edit</button><button class="cancel-btn danger-btn" onclick={() => deleteReleaseGroupRecord(releaseGroup)}>Remove</button></div></article>{/each}</div>{:else if !releaseGroupMessage}<div class="empty-state"><div>▤</div><h3>No release groups yet</h3><p>Release group names are created when you save product metadata.</p></div>{/if}
+      {:else if adminSection === 'backups'}
+        {#if backupMessage}<p class="review-message" role="status">{backupMessage}</p>{/if}
+        <div class="backup-panel">
+          <div class="backup-actions">
+            <div><strong>Back up now</strong><small>Creates a snapshot of the database (metadata, developers, release groups, settings) and product images as one archive. The audio library itself is not copied.</small></div>
+            <button class="save-btn" type="button" disabled={backupState.running} onclick={runBackupNow}>{backupState.running ? 'Backing up…' : 'Back up now'}</button>
+          </div>
+          <label class="backup-schedule">Automatic backups
+            <select value={String(backupState.intervalHours)} onchange={(event) => saveBackupSchedule(event.currentTarget.value)}>
+              {#each Object.entries(backupState.intervalOptions) as [hours, label]}<option value={hours}>{label}</option>{/each}
+            </select>
+          </label>
+          <small class="backup-meta">Last backup: {backupState.lastRunAt ? new Date(backupState.lastRunAt).toLocaleString('en-GB') : 'never'}</small>
+        </div>
+        {#if backupState.backups.length}<div class="developer-list">{#each backupState.backups as backup (backup.name)}<article class="developer-row"><div><strong>{new Date(backup.createdAt).toLocaleString('en-GB')}</strong><small>{backup.name} · {(backup.sizeBytes / 1048576).toFixed(1)} MB</small></div><div class="developer-actions"><a class="cancel-btn backup-download" href={`/api/admin/backups/${encodeURIComponent(backup.name)}`} download>Download</a></div></article>{/each}</div>{:else}<div class="empty-state"><div>⤓</div><h3>No backups yet</h3><p>Use "Back up now" or choose an automatic schedule.</p></div>{/if}
+      {/if}
     {:else if developerMode}
       <section class="page-heading"><div><div class="eyebrow">ADMIN SETTINGS</div><h1>Manage developers</h1><p class="subheading">Maintain reusable developer names and website details used by product records.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{developers.length}</span><span>developer<br/>records</span></div></div></section>
       {#if developerMessage}<p class="review-message" role="status">{developerMessage}</p>{/if}
       <form class="developer-form" onsubmit={saveDeveloper}><div><label for="developer-name">Developer name</label><input id="developer-name" bind:value={developerDraft.name} required maxlength="160"/></div><div><label for="developer-website">Developer website</label><input id="developer-website" type="url" bind:value={developerDraft.website} placeholder="https://example.com"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">{developerDraft.id ? 'Save developer' : 'Add developer'}</button>{#if developerDraft.id}<button type="button" class="cancel-btn" onclick={cancelDeveloperEdit}>Cancel</button>{/if}</div></form>
       {#if developers.length}<div class="developer-list">{#each developers as developer (developer.id)}<article class="developer-row"><div><strong>{developer.name}</strong><a href={developer.website || undefined} target="_blank" rel="noreferrer">{developer.website || 'No website'}</a><small>{developer.productCount} active {developer.productCount === 1 ? 'product' : 'products'}</small></div><div class="developer-actions"><button class="cancel-btn" onclick={() => editDeveloper(developer)}>Edit</button><button class="cancel-btn danger-btn" onclick={() => deleteDeveloperRecord(developer)}>Remove</button></div></article>{/each}</div>{:else}<div class="empty-state"><div>♙</div><h3>No developer records yet</h3><p>Developer records are created when you save product metadata.</p></div>{/if}
-    {:else if releaseGroupMode}
-      <section class="page-heading"><div><div class="eyebrow">ADMIN SETTINGS</div><h1>Manage release groups</h1><p class="subheading">Maintain reusable release or product-family names for the catalogue.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{releaseGroups.length}</span><span>release group<br/>records</span></div></div></section>
-      {#if releaseGroupMessage}<p class="review-message" role="status">{releaseGroupMessage}</p>{/if}
-      <form class="release-group-form" onsubmit={saveReleaseGroup}><div><label for="release-group-name">Release group name</label><input id="release-group-name" bind:value={releaseGroupDraft.name} required maxlength="160" placeholder="e.g. Komplete 15"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">{releaseGroupDraft.id ? 'Save release group' : 'Add release group'}</button>{#if releaseGroupDraft.id}<button type="button" class="cancel-btn" onclick={() => releaseGroupDraft = { id: '', name: '' }}>Cancel</button>{/if}</div></form>
-      {#if releaseGroups.length}<div class="developer-list">{#each releaseGroups as releaseGroup (releaseGroup.id)}<article class="developer-row"><div><strong>{releaseGroup.name}</strong><small>{releaseGroup.productCount} active {releaseGroup.productCount === 1 ? 'product' : 'products'}</small></div><div class="developer-actions"><button class="cancel-btn" onclick={() => editReleaseGroup(releaseGroup)}>Edit</button><button class="cancel-btn danger-btn" onclick={() => deleteReleaseGroupRecord(releaseGroup)}>Remove</button></div></article>{/each}</div>{:else if !releaseGroupMessage}<div class="empty-state"><div>▤</div><h3>No release groups yet</h3><p>Release group names are created when you save product metadata.</p></div>{/if}
     {:else if vendorMode}
       <section class="page-heading"><div><div class="eyebrow">BROWSE YOUR COLLECTION</div><h1>By developer</h1><p class="subheading">Explore products grouped by the people who make them.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{vendors.length}</span><span>developers<br/>in your library</span></div></div></section>
       <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search developers or products..."/><kbd>⌘ K</kbd></label><div class="toolbar-right"><button class="filter-btn" onclick={() => {vendorMode=false; selectedVendor='';}}>▦ <span>All products</span></button></div></div>
