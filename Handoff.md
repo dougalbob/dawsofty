@@ -14,8 +14,9 @@ When the user says "publish end to end on github", do the whole sequence without
 This instruction overrides any other directive in the documentation (including older release wording in this file and `DEPLOYMENT.md`).
 
 ## Session / delivery status
-- Current working branch is `arena/206c3238-dawsofty` (branched from `7ed520e2e2493bf992debee655497038aa70c2af` on `main`). Do not rename or switch branches.
-- Latest work: product-count fix for folders containing brand subfolders (issue #19), admin-only EUR → GBP conversion with a Currency rate panel (issue #18). Package version bumped to 0.5.0 for release.
+- Current working branch is `arena/958c6a2e-dawsofty` (branched from `71bbccc74325ed84f8d37257354dbcb51a67df66` on `main`). Do not rename or switch branches. Package version is 0.7.0; it is not bumped until the user asks to publish.
+- Latest work: product tags (issue #28) — reusable tag records, tag badges on cards and the detail view, click-to-filter in the library and developer views, search-as-you-type tag picker in the edit modal, and an **Admin → Tags** panel.
+- The `docs/install-guides/` SDX/EZD expansion install guide (Markdown, Word, and HTML preview) was cherry-picked from PR #27 into this branch's delivery PR.
 - Delivery PR: [#16](https://github.com/dougalbob/dawsofty/pull/16), "Add product-sized folder cards with branded cover images", merged into `main` on 2026-12-20 via merge commit `93ca84c52240a09aae45468169e6e2d1571a1f76` (repository convention).
 - Release: tag `v0.4.0` was pushed from the merged `main` HEAD; publish workflow run `50608880287` completed successfully and published `ghcr.io/dougalbob/dawsofty` tags `0.4.0`, `latest`, and the sha tag. The Unraid template pulls `latest`, so the user's remaining step was "Update" in Unraid. The run emitted only a cosmetic Node 20 GitHub Actions deprecation annotation.
 - The user has already renamed the Unraid grouping folder to "Neural DSP" and manually reassigned the affected metadata; they confirmed it was simpler than expected. A bulk "match by name" reassignment helper is therefore not wanted unless the user asks for it later.
@@ -26,7 +27,8 @@ This instruction overrides any other directive in the documentation (including o
 - Run a full background scan every 24 hours and provide an admin-triggered rescan control. Filesystem watching is not part of the initial policy.
 - Archive-size totals count case-insensitive `.rar` and `.zip` files, including legacy multipart RAR (`.rNN`) and ZIP (`.zNN`) volumes.
 - Do not automatically transfer metadata when a product path changes. Keep unmatched metadata recoverable for manual admin review/reassignment. Product identity is the relative path, so renaming any ancestor folder on Unraid creates new product records and leaves the old ones (with metadata) inactive in "Metadata review".
-- App-managed metadata: JPG image, description, installation instructions, software date/version, reusable developer record and website, and multiple related URLs.
+- App-managed metadata: JPG image, description, installation instructions, software date/version, reusable developer record and website, and multiple related URLs, plus multiple reusable product tags.
+- Product tags (issue #28): reusable `tags` records with a `product_tags` join table, so products can cross category boundaries and be filtered by tag. Products keep up to 20 tags each. Tags are picked search-as-you-type in the edit modal; a new name is only added to the shared tag list when the admin confirms it. Badges appear on product cards and the detail view, and clicking one filters the library. Admins manage (add, rename, remove) tags from the **Admin → Tags** panel. Seeded starter tags come from the issue list, seeded once by schema migration 8 so later deletions stick.
 - Grouping-folder cards: agreed to sit in the same grid as products (listed first), reuse the product-card frame, show an optional admin-uploaded branded JPG cover, and fall back to an automatic mosaic of up to four child-product images when no cover is set. The admin upload control is a small "✎ Folder image" button next to the breadcrumbs after drilling into the folder — deliberately unobtrusive.
 - Standard users browse and view; admins edit metadata/images and manage developers. Role checks are server-side and validate Cloudflare Access identity/JWT. Role allowlists are deployment environment configuration, never committed values.
 - Target: SvelteKit + TypeScript, SQLite, one Docker container, persistent database/image storage, and a generic Unraid template.
@@ -35,12 +37,12 @@ This instruction overrides any other directive in the documentation (including o
 
 ## Current repository status
 - SvelteKit + Svelte 5 uses the Node adapter. The catalogue reads database-backed inventory when a library is configured; without one, development uses illustrative seed data and production remains empty.
-- SQLite stores products, metadata, reusable developers, `folder_images`, scan history, and inactive unmatched records. Schema migrations are initialized on startup (`folder_images` added as schema version 5).
+- SQLite stores products, metadata, reusable developers and release groups, tags (`tags` + `product_tags`), `folder_images`, scan history, and inactive unmatched records. Schema migrations are initialized on startup (`folder_images` added as schema version 5, tags as schema version 8).
 - The scanner supports `leaf` and `archive-folder` modes and runs at startup when a successful scan is older than 24 hours, then daily.
 - Folder cover images (this session): new `folder_images` table keyed by normalized folder path; `PUT /api/admin/folders/image` (admin + same-origin, JPG ≤ 10 MB, replace/remove, validates the folder exists in the active catalogue); `GET /api/folders/image?path=…` serves the bytes; `/api/catalog` and the page load expose a `folderImages` map. `App.svelte` renders folder cards inside `.product-grid` (and as leading rows in list view) with cover → single-image → mosaic → glyph fallback, and a small admin-only modal for upload/remove. Folder images are path-keyed, so an Unraid folder rename also orphans the cover (re-upload after rename).
 - The multipart form reader was extracted to `src/lib/server/uploads.js` and is shared by the product and folder image admin routes.
 - Currency: admins set one EUR → GBP rate in the admin "Currency rate" panel (`settings` table, `/api/admin/settings`, admin-only). In the product editor, admins type a euro amount into "Current value (£GBP)" and press € to convert it to whole pounds (rounded to the nearest pound, `src/lib/currency.js`).
-- Admin page (issue #21): the profile button at the bottom of the sidebar opens **Admin** (admin only) with tabs for Currency rate, Release groups, and Backups. The Currency rate and Release groups items moved off the sidebar. Manage developers stays in the sidebar.
+- Admin page (issue #21): the profile button at the bottom of the sidebar opens **Admin** (admin only) with tabs for Currency rate, Release groups, Tags, and Backups. The Currency rate and Release groups items moved off the sidebar. Manage developers stays in the sidebar.
 - Backups (issue #22): `src/lib/server/backup.js` takes an online SQLite snapshot, verifies it, copies `images/`, and writes `soundvault-backup-<UTC>.tar.gz` (one run at a time). Admin endpoints: `GET/POST /api/admin/backups`, `PUT /api/admin/backups/schedule`, `GET /api/admin/backups/[name]` (download). A scheduler checks every 15 min and runs backups at the chosen frequency. `SOUNDVAULT_BACKUP_DIR` sets the folder; the scanner skips it. Restore and retention/pruning are not implemented yet.
 - Product fields (issue #24): "Tested successful install" (checkbox, shown as ✓ Approved) and "Version date checked" (UK date). The date rule (today or within the last month) applies only when the date is first added or changed; validation is in `src/lib/version-check.js` and shared by the browser and the server.
 - Install-instruction files (issue #25): admins attach PDF or TXT files (10 MB max, several per product) in the edit modal. Files are stored in app data under `support/`, served by `GET /api/products/[id]/support/[fileId]` to all users, and named "<product name> install instructions-NN.ext". They are included in backups and carried over on unmatched-metadata reassignment.
@@ -49,15 +51,16 @@ This instruction overrides any other directive in the documentation (including o
 - Production image `ghcr.io/dougalbob/dawsofty:latest` (v0.4.0) has been published.
 
 ## Validation (this session)
-- `npm run check` (0 errors/warnings), `npm test` (24/24, including 3 new folder-image route tests), `npm run build`, `git diff --check` all pass.
+- `npm run check` (0 errors/warnings), `npm test` (52/52, including 12 new tag tests covering migration seeding, validation, catalogue output, unmatched reassignment, and admin tag routes), `npm run build`, `git diff --check` all pass.
 - `npm install` in Arena requires `npm_config_nodedir=/usr/local` (nodejs.org header downloads are blocked) — recorded in `Sandbox.md`.
-- Manual SSR smoke test against a temp library confirmed: folder card in the unified grid with 3-image mosaic, breadcrumbs row with the admin button when drilled in, product images retained inside the folder, list-view folder row, and the admin endpoint failing closed (503) without Cloudflare Access.
+- Manual SSR smoke test of the demo catalogue confirmed tag badges on product cards and the tag filter row render server-side; admin routes still fail closed (503) without Cloudflare Access.
 
 ## Immediate next steps
-1. The user updates the Soundvault container in Unraid (template pulls `ghcr.io/dougalbob/dawsofty:latest` = v0.4.0), then signs in as admin to use the small "✎ Folder image" button — it is production-role gated and hidden in the local preview.
+1. Review the tags feature in the deployed app once published: admins tag each product from the edit modal (search-as-you-type, "+ Add" for genuinely new names) and curate the shared list in **Admin → Tags**.
 2. Do NOT build a bulk same-name metadata reassignment helper unless the user asks again: they renamed the folder and reconciled the metadata manually and found it simple.
-3. Container runtime remains untested in a Docker-enabled environment; if a problem is reported, debug with the v0.4.0 image first.
-4. Future releases: follow the "GitHub publish process" section at the top of this file (PR → merge to `main` → minor version bump → push `v*` tag; Actions publishes automatically). GitHub Actions currently emit a Node 20 deprecation annotation (cosmetic) — consider upgrading `actions/checkout` and the docker actions when convenient.
+3. Container runtime remains untested in a Docker-enabled environment; if a problem is reported, debug with the latest published image first.
+4. Tag workflow questions still open from issue #28 (later discussion): whether tags need grouping/aliases or a cap on the overall tag list, and whether tag badges should be reorderable.
+5. Future releases: follow the "GitHub publish process" section at the top of this file (PR → merge to `main` → minor version bump → push `v*` tag; Actions publishes automatically). GitHub Actions currently emit a Node 20 deprecation annotation (cosmetic) — consider upgrading `actions/checkout` and the docker actions when convenient.
 
 ## Session preference
 Warn the user if context is becoming tight.

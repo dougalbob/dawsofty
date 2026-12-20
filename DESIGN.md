@@ -29,6 +29,7 @@ App-managed product metadata:
 - Reusable developer record and vendor website, shared across products by the same developer
 - Product-specific website URL
 - Reusable release-group record
+- Multiple reusable tags (badges on cards, click to filter the library, managed from the Admin panel)
 - Optional current value in GBP
 - One or more related URLs (e.g. demonstrations)
 

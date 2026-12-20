@@ -32,3 +32,28 @@ export const products = [
   {id:17,name:'Toneforge DI Match',maker:'Joey Sturgis Tones',category:'Audio Utilities',group:'Audio utilities',version:'1.0.4',date:'2026',kind:'Utility plugin',size:'314 MB',color:'amber',art:'⟷',description:'A utility for matching direct-input guitar tones.'},
   {id:18,name:'Quantum Speaker CV30',maker:'Neutron Studios',category:'IRs',group:'Guitar Cab IRs',version:'—',date:'2026',kind:'Cabinet impulse response',size:'—',color:'silver',art:'◉',description:'Cabinet impulse response collection. Additional folders and files can be indexed as the library grows.'}
 ];
+
+// Demo-only tags so the sample catalogue shows badges, filtering, and the tag picker.
+const demoTags = {
+  1: ['Guitar', 'Plugin bundle'],
+  2: ['Drums', 'Drum Library', 'Samples'],
+  3: ['Plugin bundle', 'EQ', 'Compressor', 'Reverb', 'Delay', 'Modulation'],
+  4: ['Piano', 'Kontakt', 'Samples'],
+  5: ['DAW'],
+  6: ['Bass', 'Guitar', 'Plugin bundle'],
+  7: ['Utility'],
+  8: ['Audio editor', 'Utility'],
+  9: ['Drums', 'Drum Library', 'Samples'],
+  10: ['DAW'],
+  11: ['Plugin bundle', 'EQ', 'Compressor', 'Reverb', 'Modulation'],
+  12: ['Bass', 'Plugin bundle'],
+  13: ['Drums', 'Drum Library'],
+  14: ['Compressor', 'Utility'],
+  15: ['Guitar', 'Bass', 'Plugin bundle'],
+  16: ['Piano', 'E.Piano', 'Kontakt'],
+  17: ['Guitar', 'Utility'],
+  18: ['Guitar', 'Samples']
+};
+for (const product of products) {
+  product.tags = (demoTags[product.id] || []).map((name) => ({ id: '', name }));
+}

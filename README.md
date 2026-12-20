@@ -4,7 +4,7 @@ A product-style catalogue for an audio software archive. The long-term source of
 
 ## Current status
 
-The app is built on SvelteKit and SQLite, with filesystem scanning, Cloudflare Access JWT validation, admin metadata editing, reusable developer and release-group management, product and vendor website links, optional GBP valuation, JPG product and grouping-folder cover uploads, and manual review/reassignment of metadata for moved or renamed products. A production Dockerfile, Unraid template, and deployment/backup guide are included. Versioned container images are published to GHCR by the release workflow; the Unraid template uses the `latest` image tag. Archive delivery is out of scope.
+The app is built on SvelteKit and SQLite, with filesystem scanning, Cloudflare Access JWT validation, admin metadata editing, reusable developer, release-group, and tag management with tag badges and tag filtering, product and vendor website links, optional GBP valuation, JPG product and grouping-folder cover uploads, and manual review/reassignment of metadata for moved or renamed products. A production Dockerfile, Unraid template, and deployment/backup guide are included. Versioned container images are published to GHCR by the release workflow; the Unraid template uses the `latest` image tag. Archive delivery is out of scope.
 
 When `SOUNDVAULT_LIBRARY_PATH` is set, the app scans the mounted directory at startup when needed and reconciles it every 24 hours. Admins can request a rescan. Without a configured library, development mode displays illustrative seed data. Production does not substitute the seed catalogue for a missing mount.
 
