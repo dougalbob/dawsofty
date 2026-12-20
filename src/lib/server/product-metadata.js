@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isIsoDate } from '../version-check.js';
 
 export class MetadataValidationError extends Error {
   constructor(message) {
@@ -28,6 +29,18 @@ export function validateWebUrl(value, field) {
     throw new MetadataValidationError(`${field} must use HTTP or HTTPS without embedded credentials.`);
   }
   return url.toString();
+}
+
+function readBoolean(value, field) {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== 'boolean') throw new MetadataValidationError(`${field} must be true or false.`);
+  return value;
+}
+
+function readIsoDate(value, field) {
+  if (value === undefined || value === null || value === '') return '';
+  if (!isIsoDate(value)) throw new MetadataValidationError(`${field} must be a valid date.`);
+  return value;
 }
 
 export function normalizeProductMetadata(input) {
@@ -67,6 +80,8 @@ export function normalizeProductMetadata(input) {
     developerName: readText(input.developerName ?? input.maker, 'Developer', 160),
     releaseGroupName: readText(input.releaseGroupName, 'Release group', 160),
     currentValueGbp,
+    testedInstall: readBoolean(input.testedInstall, 'Tested successful install'),
+    versionCheckedOn: readIsoDate(input.versionCheckedOn, 'Version date checked'),
     developerWebsite: validateWebUrl(input.developerWebsite ?? input.website, 'Developer website'),
     productWebsite: validateWebUrl(input.productWebsite, 'Product website'),
     relatedUrls: links.map((url, index) => validateWebUrl(url, `Related URL ${index + 1}`)),

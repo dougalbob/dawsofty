@@ -1,5 +1,6 @@
 import { getDatabase } from './database.js';
 import { listFolderImages } from './folder-images.js';
+import { supportDownloadName } from './support-files.js';
 
 export function formatArchiveSize(sizeBytes) {
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return '—';
@@ -27,6 +28,17 @@ export function listProducts(db = getDatabase()) {
     ORDER BY products.name COLLATE NOCASE, products.relative_path COLLATE NOCASE
   `).all();
 
+  const supportRows = db.prepare(`
+    SELECT id, product_id, sequence, extension, size_bytes
+    FROM product_support_files
+    ORDER BY product_id, sequence
+  `).all();
+  const supportByProduct = new Map();
+  for (const support of supportRows) {
+    if (!supportByProduct.has(support.product_id)) supportByProduct.set(support.product_id, []);
+    supportByProduct.get(support.product_id).push(support);
+  }
+
   const palette = ['violet', 'rust', 'blue', 'gold', 'teal', 'green', 'pink', 'cyan', 'orange', 'red', 'purple', 'slate'];
   return rows.map((row, index) => {
     const categoryPath = JSON.parse(row.category_path_json);
@@ -46,6 +58,15 @@ export function listProducts(db = getDatabase()) {
       productWebsite: row.product_website,
       releaseGroup: row.release_group,
       currentValueGbp: row.current_value_gbp,
+      testedInstall: Boolean(row.tested_install),
+      versionCheckedOn: row.version_checked_on || '',
+      supportFiles: (supportByProduct.get(row.id) || []).map((support) => ({
+        id: support.id,
+        name: supportDownloadName(row.name, support.sequence, support.extension),
+        extension: support.extension,
+        sizeBytes: support.size_bytes,
+        url: `/api/products/${encodeURIComponent(row.id)}/support/${encodeURIComponent(support.id)}`
+      })),
       kind: files.some((file) => /\.(?:rar|zip|r\d{2,}|z\d{2,})$/i.test(file.name)) ? 'Archive' : 'Library file',
       color: palette[index % palette.length],
       art: '♫',
