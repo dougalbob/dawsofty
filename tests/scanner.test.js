@@ -26,24 +26,51 @@ async function writeSizedFile(filename, bytes) {
   await writeFile(filename, Buffer.alloc(bytes, 1));
 }
 
-test('leaf rule groups leaf folders and counts RAR, ZIP, and split RAR volumes', async () => {
+test('folders with distinct archive sets create separate products and group partNN volumes', async () => {
   const f = await fixture();
   try {
-    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'synth.part01.RAR'), 3);
-    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'synth.r00'), 5);
-    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'extra.ZIP'), 7);
-    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'extra.z01'), 4);
-    await writeSizedFile(path.join(f.root, 'Instruments', 'SynthCo', 'Synth', 'readme.txt'), 2);
+    const folder = path.join(f.root, 'Instruments', 'SynthCo', 'Synth');
+    await writeSizedFile(path.join(folder, 'synth.part01.RAR'), 3);
+    await writeSizedFile(path.join(folder, 'synth.part02.RAR'), 5);
+    await writeSizedFile(path.join(folder, 'extra.ZIP'), 7);
+    await writeSizedFile(path.join(folder, 'extra.z01'), 4);
+    await writeSizedFile(path.join(folder, 'readme.txt'), 2);
     await writeSizedFile(path.join(f.root, 'loose.ZIP'), 11);
 
     const products = await discoverProducts(f.root);
-    assert.equal(products.length, 2);
-    const folderProduct = products.find((product) => product.name === 'Synth');
+    assert.equal(products.length, 3);
+    const rarProduct = products.find((product) => product.name.toLowerCase() === 'synth');
+    const zipProduct = products.find((product) => product.name.toLowerCase() === 'extra');
     const looseProduct = products.find((product) => product.name === 'loose');
-    assert.deepEqual(folderProduct.categoryPath, ['Instruments', 'SynthCo']);
-    assert.equal(folderProduct.archiveSizeBytes, 19);
-    assert.equal(folderProduct.files.length, 5);
+    assert.deepEqual(rarProduct.categoryPath, ['Instruments', 'SynthCo', 'Synth']);
+    assert.equal(rarProduct.archiveSizeBytes, 8);
+    assert.equal(rarProduct.files.length, 2);
+    assert.equal(zipProduct.archiveSizeBytes, 7);
+    assert.equal(zipProduct.files.length, 1);
     assert.equal(looseProduct.archiveSizeBytes, 11);
+    assert.ok(products.every((product) => !product.files.some((file) => file.name === 'readme.txt')));
+  } finally {
+    await f.close();
+  }
+});
+
+test('legacy RAR .rNN volumes are grouped with their matching base archive', async () => {
+  const f = await fixture();
+  try {
+    const folder = path.join(f.root, 'Guitar Amp Modellers', 'Neural DSP', 'Guitar');
+    await writeSizedFile(path.join(folder, 'Legacy Pack.rar'), 2);
+    await writeSizedFile(path.join(folder, 'Legacy Pack.r00'), 3);
+    await writeSizedFile(path.join(folder, 'Legacy Pack.r01'), 4);
+    await writeSizedFile(path.join(folder, 'Separate Product.rar'), 8);
+
+    const products = await discoverProducts(f.root);
+    assert.equal(products.length, 2);
+    const legacy = products.find((product) => product.name === 'Legacy Pack');
+    const separate = products.find((product) => product.name === 'Separate Product');
+    assert.equal(legacy.archiveSizeBytes, 9);
+    assert.deepEqual(legacy.files.map((file) => file.name).sort(), ['Legacy Pack.r00', 'Legacy Pack.r01', 'Legacy Pack.rar']);
+    assert.deepEqual(legacy.categoryPath, ['Guitar Amp Modellers', 'Neural DSP', 'Guitar']);
+    assert.equal(separate.archiveSizeBytes, 8);
   } finally {
     await f.close();
   }

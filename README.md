@@ -27,6 +27,7 @@ To enable the scanner, copy `.env.example` to `.env` and set `SOUNDVAULT_LIBRARY
 - Archive sizes include case-insensitive `.rar` and `.zip` files, legacy multipart RAR volumes such as `.r00`, and multipart ZIP volumes such as `.z01`.
 - Hidden entries and symbolic links are skipped. Filesystem scanning records paths relative to the mounted root, never the host’s absolute mount path.
 - A moved/renamed product gets a new active record; the previous record and its metadata remain inactive for future manual review. The scanner does not guess matches.
+- If a folder contains multiple distinct archive sets, each set becomes a product. Files sharing a `name.partNN.rar` stem are grouped together; legacy `name.rar` plus `name.rNN` volumes are also grouped. Unrelated loose files in a multi-product archive folder are left out of the catalogue for manual housekeeping.
 
 ## Access and deployment
 
