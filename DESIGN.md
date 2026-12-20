@@ -34,6 +34,8 @@ App-managed product metadata:
 
 The product detail view places the product image above all product text, preserves its aspect ratio within a responsive frame, and keeps installation instructions collapsed until opened.
 
+Grouping folders appear as cards in the same grid as products, listed first. A folder card can carry an optional app-managed branded cover image (JPG, admin upload); without one it falls back to a collage of its products' images. Clicking a folder card drills into it, where the products keep their own individual images.
+
 A future download feature is not decided and is out of scope for the initial build. Avoid coupling catalogue browsing to direct file downloads so a separate delivery method can be evaluated later.
 
 ## Identity and reconciliation

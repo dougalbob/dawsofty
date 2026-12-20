@@ -4,44 +4,9 @@ import { listProducts } from '#lib/server/catalog.js';
 import { getDataDirectory, getDatabase } from '#lib/server/database.js';
 import { ImageValidationError, MAX_PRODUCT_IMAGE_BYTES, removeStoredImage, storeJpegImage } from '#lib/server/images.js';
 import { ensureDeveloper, ensureReleaseGroup, MetadataValidationError, normalizeProductMetadata } from '#lib/server/product-metadata.js';
+import { readFormDataWithLimit } from '#lib/server/uploads.js';
 
 const MAX_REQUEST_BYTES = MAX_PRODUCT_IMAGE_BYTES + 256 * 1024;
-
-async function readFormDataWithLimit(request) {
-  const declaredLength = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
-    const error = new Error('The uploaded request is too large.');
-    error.status = 413;
-    throw error;
-  }
-
-  const reader = request.body?.getReader();
-  if (!reader) throw new Error('A multipart form is required.');
-  const chunks = [];
-  let totalBytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    totalBytes += value.byteLength;
-    if (totalBytes > MAX_REQUEST_BYTES) {
-      await reader.cancel();
-      const error = new Error('The uploaded request is too large.');
-      error.status = 413;
-      throw error;
-    }
-    chunks.push(Buffer.from(value));
-  }
-
-  const body = Buffer.concat(chunks, totalBytes);
-  const headers = new Headers(request.headers);
-  headers.delete('content-length');
-  headers.delete('transfer-encoding');
-  return new Request(request.url, {
-    method: request.method,
-    headers,
-    body
-  }).formData();
-}
 
 export async function PUT({ params, request, locals }) {
   const originDenied = requireSameOrigin(request);
@@ -56,7 +21,7 @@ export async function PUT({ params, request, locals }) {
   let newImagePath = '';
   let databaseCommitted = false;
   try {
-    const form = await readFormDataWithLimit(request);
+    const form = await readFormDataWithLimit(request, MAX_REQUEST_BYTES);
     const metadataValue = form.get('metadata');
     if (typeof metadataValue !== 'string') return json({ error: 'Product metadata is required.' }, { status: 400 });
 

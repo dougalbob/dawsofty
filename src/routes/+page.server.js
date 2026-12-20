@@ -1,5 +1,5 @@
 import { dev } from '$app/environment';
-import { getScanStatus, listProducts } from '#lib/server/catalog.js';
+import { getFolderImageMap, getScanStatus, listProducts } from '#lib/server/catalog.js';
 import { getDatabase } from '#lib/server/database.js';
 
 export function load({ locals }) {
@@ -9,7 +9,8 @@ export function load({ locals }) {
     catalog: {
       configured: scanStatus.configured,
       demoMode: dev,
-      products: listProducts(db)
+      products: listProducts(db),
+      folderImages: getFolderImageMap(db)
     },
     scanStatus,
     canScan: locals.access?.role === 'admin',
