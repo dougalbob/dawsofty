@@ -3,9 +3,19 @@
 ## Project
 Soundvault (`dougalbob/dawsofty`): a product-style catalogue for audio software archives stored on an Unraid server.
 
+## GitHub publish process (authoritative — overrides all other docs)
+
+When the user says "publish end to end on github", do the whole sequence without asking or deliberating:
+
+1. Create the PR for the current arena branch and merge it into `main` (merge commit, per repository convention).
+2. Bump the version in `package.json` with a **minor** increment (`npm version minor --no-git-tag-version`, e.g. `0.4.0` → `0.5.0` → `0.6.0`). **Always** increment this way, regardless of the size of the PR(s) — never deliberate about patch vs minor.
+3. Push the new version tag (e.g. `v0.5.0`) from the merged `main` HEAD. GitHub Actions (`.github/workflows/publish-container.yml`) then automatically publishes the container image with the version tag, `latest`, and the commit-SHA tag. No further action is needed.
+
+This instruction overrides any other directive in the documentation (including older release wording in this file and `DEPLOYMENT.md`).
+
 ## Session / delivery status
 - Current working branch is `arena/206c3238-dawsofty` (branched from `7ed520e2e2493bf992debee655497038aa70c2af` on `main`). Do not rename or switch branches.
-- This session implemented grouping-folder cards with branded cover images (see below); package version bumped to 0.4.0.
+- Latest work: product-count fix for folders containing brand subfolders (issue #19), admin-only EUR → GBP conversion with a Currency rate panel (issue #18). Package version bumped to 0.5.0 for release.
 - Delivery PR: [#16](https://github.com/dougalbob/dawsofty/pull/16), "Add product-sized folder cards with branded cover images", merged into `main` on 2026-12-20 via merge commit `93ca84c52240a09aae45468169e6e2d1571a1f76` (repository convention).
 - Release: tag `v0.4.0` was pushed from the merged `main` HEAD; publish workflow run `50608880287` completed successfully and published `ghcr.io/dougalbob/dawsofty` tags `0.4.0`, `latest`, and the sha tag. The Unraid template pulls `latest`, so the user's remaining step was "Update" in Unraid. The run emitted only a cosmetic Node 20 GitHub Actions deprecation annotation.
 - The user has already renamed the Unraid grouping folder to "Neural DSP" and manually reassigned the affected metadata; they confirmed it was simpler than expected. A bulk "match by name" reassignment helper is therefore not wanted unless the user asks for it later.
@@ -29,6 +39,7 @@ Soundvault (`dougalbob/dawsofty`): a product-style catalogue for audio software 
 - The scanner supports `leaf` and `archive-folder` modes and runs at startup when a successful scan is older than 24 hours, then daily.
 - Folder cover images (this session): new `folder_images` table keyed by normalized folder path; `PUT /api/admin/folders/image` (admin + same-origin, JPG ≤ 10 MB, replace/remove, validates the folder exists in the active catalogue); `GET /api/folders/image?path=…` serves the bytes; `/api/catalog` and the page load expose a `folderImages` map. `App.svelte` renders folder cards inside `.product-grid` (and as leading rows in list view) with cover → single-image → mosaic → glyph fallback, and a small admin-only modal for upload/remove. Folder images are path-keyed, so an Unraid folder rename also orphans the cover (re-upload after rename).
 - The multipart form reader was extracted to `src/lib/server/uploads.js` and is shared by the product and folder image admin routes.
+- Currency: admins set one EUR → GBP rate in the admin "Currency rate" panel (`settings` table, `/api/admin/settings`, admin-only). In the product editor, admins type a euro amount into "Current value (£GBP)" and press € to convert it to whole pounds (rounded to the nearest pound, `src/lib/currency.js`).
 - Admin UI and APIs support persistent product metadata, reusable developer CRUD, JPG upload/removal (10 MB limit), manual metadata reassignment, and folder cover images. In development, users without an Access identity get the sample editor with browser-local edits; admin-only server mutations (including folder image upload) are hidden or fail closed with 503.
 - A production `/healthz` endpoint is available. `Dockerfile` uses a multi-stage Node 22 build whose build stage runs `check`, `test`, and `build`; the image is built and published by CI (run `50608880287` for v0.4.0), but container runtime has not been smoke-tested in a Docker-enabled environment.
 - Production image `ghcr.io/dougalbob/dawsofty:latest` (v0.4.0) has been published.
@@ -42,7 +53,7 @@ Soundvault (`dougalbob/dawsofty`): a product-style catalogue for audio software 
 1. The user updates the Soundvault container in Unraid (template pulls `ghcr.io/dougalbob/dawsofty:latest` = v0.4.0), then signs in as admin to use the small "✎ Folder image" button — it is production-role gated and hidden in the local preview.
 2. Do NOT build a bulk same-name metadata reassignment helper unless the user asks again: they renamed the folder and reconciled the metadata manually and found it simple.
 3. Container runtime remains untested in a Docker-enabled environment; if a problem is reported, debug with the v0.4.0 image first.
-4. Future releases: bump with `npm version minor|patch --no-git-tag-version`, merge the PR, then push a `v*` tag from the merged `main` HEAD to publish. GitHub Actions currently emit a Node 20 deprecation annotation (cosmetic) — consider upgrading `actions/checkout` and the docker actions when convenient.
+4. Future releases: follow the "GitHub publish process" section at the top of this file (PR → merge to `main` → minor version bump → push `v*` tag; Actions publishes automatically). GitHub Actions currently emit a Node 20 deprecation annotation (cosmetic) — consider upgrading `actions/checkout` and the docker actions when convenient.
 
 ## Session preference
 Warn the user if context is becoming tight.

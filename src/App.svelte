@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import packageInfo from '../package.json';
   import { categories as seedCategories, products as seedProducts } from './catalog.js';
+  import { eurToWholePounds } from './lib/currency.js';
 
   export let catalog = { configured: false, products: [] };
   export let initialScanStatus = null;
@@ -26,6 +27,8 @@
   let developerDraft = { id: '', name: '', website: '' };
   let developerMessage = '';
   let releaseGroupMode = false;
+  let currencyMode = false;
+  let currencyMessage = '';
   let releaseGroups = [];
   let releaseGroupDraft = { id: '', name: '' };
   let releaseGroupMessage = '';
@@ -40,6 +43,7 @@
   let editDraft = {};
   let linkText = '';
   let saveNotice = '';
+  let eurToGbpRate = '';
   let custom = {};
   let folderImages = catalog.folderImages || {};
   let folderImageModal = null;
@@ -100,6 +104,10 @@
     const needle = query.trim().toLowerCase();
     return !needle || child.name.toLowerCase().includes(needle);
   });
+  $: totalInView = shown.length + visibleFolders.reduce((sum, folder) => sum + folder.count, 0);
+  $: eurRateNumber = Number(eurToGbpRate);
+  $: eurConvertible = editDraft.currentValueGbp !== '' && editDraft.currentValueGbp != null &&
+    Number.isFinite(Number(editDraft.currentValueGbp)) && Number.isFinite(eurRateNumber) && eurRateNumber > 0;
 
   onMount(() => {
     if (canEdit && !catalog.configured) {
@@ -196,7 +204,7 @@
 
   async function openUnmatched() {
     unmatchedMode = true;
-    releaseGroupMode = false;
+    releaseGroupMode = false; currencyMode = false;
     developerMode = false;
     vendorMode = false;
     selectedVendor = '';
@@ -232,7 +240,7 @@
 
   async function openDeveloperManager() {
     developerMode = true;
-    releaseGroupMode = false;
+    releaseGroupMode = false; currencyMode = false;
     vendorMode = false;
     selectedVendor = '';
     unmatchedMode = false;
@@ -360,11 +368,11 @@
     }
   }
 
-  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; unmatchedMode = false; developerMode = false; releaseGroupMode = false; }
+  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; unmatchedMode = false; developerMode = false; releaseGroupMode = false; currencyMode = false; }
   function openLibraryFolder(name) { activeGroupPath = [...activeGroupPath, name]; selected = null; }
   function setLibraryFolderDepth(depth) { activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
-  function openVendors() { vendorMode = true; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; releaseGroupMode = false; }
-  function filterVendor(name) { vendorMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; releaseGroupMode = false; }
+  function openVendors() { vendorMode = true; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; releaseGroupMode = false; currencyMode = false; }
+  function filterVendor(name) { vendorMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; releaseGroupMode = false; currencyMode = false; }
   async function beginEdit() {
     editDraft = {
       ...selected,
@@ -378,16 +386,65 @@
     saveNotice = '';
     if (role === 'admin') {
       try {
-        const [developerResponse, releaseGroupResponse] = await Promise.all([
+        const [developerResponse, releaseGroupResponse, settingsResponse] = await Promise.all([
           fetch('/api/admin/developers'),
-          fetch('/api/admin/release-groups')
+          fetch('/api/admin/release-groups'),
+          fetch('/api/admin/settings')
         ]);
         if (developerResponse.ok) developers = (await developerResponse.json()).developers;
         if (releaseGroupResponse.ok) releaseGroups = (await releaseGroupResponse.json()).releaseGroups;
+        if (settingsResponse.ok) {
+          const settings = await settingsResponse.json();
+          eurToGbpRate = settings.eurToGbpRate == null ? '' : String(settings.eurToGbpRate);
+        }
       } catch {
         developers = [];
         releaseGroups = [];
       }
+    }
+  }
+
+  function convertEurToGbp() {
+    if (!eurConvertible) return;
+    editDraft.currentValueGbp = eurToWholePounds(editDraft.currentValueGbp, eurRateNumber);
+  }
+
+  async function openCurrencyManager() {
+    currencyMode = true;
+    developerMode = false;
+    releaseGroupMode = false;
+    vendorMode = false;
+    selectedVendor = '';
+    unmatchedMode = false;
+    active = 'All library';
+    activeGroupPath = [];
+    selected = null;
+    currencyMessage = '';
+    try {
+      const response = await fetch('/api/admin/settings');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not load the rate (${response.status}).`);
+      eurToGbpRate = result.eurToGbpRate == null ? '' : String(result.eurToGbpRate);
+    } catch (error) {
+      currencyMessage = error.message;
+    }
+  }
+
+  async function saveEurToGbpRate() {
+    const rate = Number(eurToGbpRate);
+    const valid = eurToGbpRate !== '' && Number.isFinite(rate) && rate > 0;
+    try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eurToGbpRate: valid ? rate : null })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not save rate (${response.status}).`);
+      eurToGbpRate = result.eurToGbpRate == null ? '' : String(result.eurToGbpRate);
+      currencyMessage = valid ? 'Rate saved.' : 'Rate cleared. The € button is disabled until a rate is set.';
+    } catch (error) {
+      currencyMessage = error.message;
     }
   }
 
@@ -545,18 +602,23 @@
     <a class="brand" href="#top" onclick={() => selected = null}><span class="brand-mark">s</span><span class="brand-wordmark"><span>soundvault<span class="brand-dot">.</span></span><small>v{packageInfo.version}</small></span></a>
     <div class="workspace"><div class="workspace-avatar">S</div><div><strong>Studio library</strong><small>Personal collection</small></div><span class="chevron">⌄</span></div>
     <div class="nav-label">LIBRARY</div>
-    <nav><button class:active={!vendorMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button><button class:active={releaseGroupMode} class="nav-item" onclick={openReleaseGroupManager}><span class="nav-icon">▤</span><span>Manage release groups</span><span class="nav-count">{releaseGroups.length}</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
+    <nav><button class:active={!vendorMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button><button class:active={releaseGroupMode} class="nav-item" onclick={openReleaseGroupManager}><span class="nav-icon">▤</span><span>Manage release groups</span><span class="nav-count">{releaseGroups.length}</span></button><button class:active={currencyMode} class="nav-item" onclick={openCurrencyManager}><span class="nav-icon">£</span><span>Currency rate</span><span class="nav-count">€</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
     <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button class="profile"><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
   </aside>
   <main id="top" class="main">
     <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : active}</strong></div><div class="top-actions"><button class="icon-btn" aria-label="Help">?</button><button class="icon-btn theme-btn" aria-label="Theme">◐</button><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
     {#if selected}
       <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1><p class="detail-maker"><button class="text-vendor-link" onclick={() => filterVendor(selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span><span>Version {selected.version}</span></div><p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{selected.maker}</strong></div><div><small>SOFTWARE DATE</small><strong>{selected.date}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{selected.releaseGroup || 'Not set'}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div>{#if selected.files?.length}<div class="detail-divider"></div><div class="section-title">Files in this product</div><ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><small>{formatFileSize(file.sizeBytes)}</small></li>{/each}</ul>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation"><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p></details></div></div></section>
-      {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><label class="form-field">Software date / version<input bind:value={editDraft.date} placeholder="e.g. 2026 or 2.4.1"/></label><label class="form-field">Current value (£GBP)<input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
+      {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><label class="form-field">Software date / version<input bind:value={editDraft.date} placeholder="e.g. 2026 or 2.4.1"/></label><label class="form-field">Current value (£GBP)<span class="value-input-row"><input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/>{#if role === 'admin'}<button type="button" class="eur-convert-btn" onclick={convertEurToGbp} disabled={!eurConvertible} title="Treat the entered amount as euros and convert it to whole pounds">€</button>{/if}</span></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
     {:else if unmatchedMode}
       <section class="page-heading"><div><div class="eyebrow">ADMIN REVIEW</div><h1>Unmatched metadata</h1><p class="subheading">Metadata from moved or removed products stays here until you choose where it belongs.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{unmatched.length}</span><span>records<br/>to review</span></div></div></section>
       {#if unmatchedMessage}<p class="review-message" role="status">{unmatchedMessage}</p>{/if}
       {#if unmatched.length}<div class="unmatched-list">{#each unmatched as item (item.id)}<article class="unmatched-card"><div class="unmatched-record"><div class="eyebrow">UNMATCHED METADATA</div><h2>{item.name}</h2><p class="unmatched-path">{item.relativePath}</p>{#if item.developer}<p><strong>Developer</strong> · {item.developer}</p>{/if}{#if item.description}<p>{item.description}</p>{/if}<small>{item.files.length} files · {item.size} archive data{item.hasImage ? ' · image attached' : ''}</small></div><div class="unmatched-action"><label for={`target-${item.id}`}>Reassign metadata to</label><select id={`target-${item.id}`} value={reassignTargets[item.id] || ''} onchange={(event) => reassignTargets = { ...reassignTargets, [item.id]: event.currentTarget.value }}><option value="">Choose active product</option>{#each activeProducts as target}<option value={target.id}>{target.name} — {target.relativePath}</option>{/each}</select><button class="save-btn" disabled={!reassignTargets[item.id]} onclick={() => reassignProduct(item)}>Reassign metadata</button></div></article>{/each}</div>{:else if !unmatchedMessage}<div class="empty-state"><div>✓</div><h3>No unmatched metadata</h3><p>When a product path changes, saved notes will be kept here for review.</p></div>{/if}
+    {:else if currencyMode}
+      <section class="page-heading"><div><div class="eyebrow">ADMIN SETTINGS</div><h1>Currency rate</h1><p class="subheading">Set the euro to pound rate used by the € button in the product editor. Converted values round to the nearest pound.</p></div></section>
+      {#if currencyMessage}<p class="review-message" role="status">{currencyMessage}</p>{/if}
+      <form class="developer-form" onsubmit={(event) => { event.preventDefault(); saveEurToGbpRate(); }}><div><label for="eur-gbp-rate">EUR → GBP rate</label><input id="eur-gbp-rate" type="number" min="0" step="0.0001" bind:value={eurToGbpRate} placeholder="e.g. 0.85"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">Save rate</button></div></form>
+      <p class="review-message">Example: at a rate of 0.85, €200 becomes £170.</p>
     {:else if developerMode}
       <section class="page-heading"><div><div class="eyebrow">ADMIN SETTINGS</div><h1>Manage developers</h1><p class="subheading">Maintain reusable developer names and website details used by product records.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{developers.length}</span><span>developer<br/>records</span></div></div></section>
       {#if developerMessage}<p class="review-message" role="status">{developerMessage}</p>{/if}
@@ -579,7 +641,7 @@
       {#if view === 'grid'}<div class="product-grid" aria-label="Folders and products">{#each visibleFolders as folder (folder.path)}<button class="product-card folder-product-card" onclick={() => openLibraryFolder(folder.name)}><div class="product-art folder-art">{#if folder.cover}<img class="folder-cover" src={folder.cover} alt=""/>{:else if folder.images.length === 1}<img class="folder-cover" src={folder.images[0]} alt=""/>{:else if folder.images.length > 1}<div class="folder-mosaic" style:grid-template-rows={folder.images.length > 2 ? '1fr 1fr' : '1fr'}>{#each folder.images as image}<img src={image} alt=""/>{/each}</div>{:else}<div class="art-grain"></div><span class="card-glyph">▰</span>{/if}<div class="art-scrim"></div><span class="art-label">Folder</span></div><div class="card-content"><div class="card-category">{[active, ...activeGroupPath].join(' / ')} <span>·</span> Folder</div><div class="card-name">{folder.name}</div><span class="card-maker">{folder.count} {folder.count === 1 ? 'product' : 'products'}</span><div class="card-footer"><span>Open folder</span><span class="card-arrow">↗</span></div></div></button>{/each}{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
       {:else}<div class="list-wrap"><div class="list-head"><span>PRODUCT</span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each visibleFolders as folder (folder.path)}<button class="list-row folder-list-row" onclick={() => openLibraryFolder(folder.name)}><span class="list-product"><i class="list-art folder-list-art">{#if folder.cover}<img class="list-folder-cover" src={folder.cover} alt=""/>{:else}▰{/if}</i><span><strong>{folder.name}</strong><small>Folder · {folder.count} {folder.count === 1 ? 'product' : 'products'}</small></span></span><span>{[active, ...activeGroupPath].join(' / ')}</span><span>—</span><span>—</span></button>{/each}{#each shown as product (product.id)}<button class="list-row" onclick={() => selected = product}><span class="list-product"><i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></button>{/each}</div>{/if}
       {#if shown.length === 0 && visibleFolders.length === 0}<div class="empty-state"><div>⌕</div><h3>No products found</h3><p>Try a different search or category.</p></div>{/if}
-      <footer class="page-footer"><span>Showing {shown.length} of {products.length} products</span><span>{scanStatus.configured ? 'Files indexed from mounted library' : catalog.demoMode ? 'Illustrative sample inventory' : 'No mounted library configured'} <i class="sync-dot"></i></span></footer>
+      <footer class="page-footer"><span>Showing {totalInView} of {products.length} products</span><span>{scanStatus.configured ? 'Files indexed from mounted library' : catalog.demoMode ? 'Illustrative sample inventory' : 'No mounted library configured'} <i class="sync-dot"></i></span></footer>
     {/if}
     {#if folderImageModal}
       <div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && closeFolderImageModal()}><form class="edit-modal" onsubmit={saveFolderImage}><div class="modal-heading"><div><div class="eyebrow">ADMIN · FOLDER</div><h2>Folder image</h2></div><button type="button" class="close-modal" onclick={closeFolderImageModal}>×</button></div><p class="muted folder-image-path">{folderImageModal.path}</p>{#if folderImagePreview || folderImageModal.cover}<div class="image-preview"><img src={folderImagePreview || folderImageModal.cover} alt="Folder preview"/></div>{/if}<label class="form-field full">Branded image <span class="field-hint">JPG only · shown on the folder card</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseFolderImage}/></label>{#if folderImageMessage}<p class="review-message" role="status">{folderImageMessage}</p>{/if}<div class="modal-footer"><span>{folderImageModal.cover ? 'A branded image is set for this folder.' : 'No branded image — the card shows a collage of product images.'}</span>{#if folderImageModal.cover}<button type="button" class="cancel-btn danger-btn" disabled={folderImageBusy} onclick={removeFolderImage}>Remove image</button>{/if}<button type="button" class="cancel-btn" onclick={closeFolderImageModal}>Cancel</button><button type="submit" class="save-btn" disabled={folderImageBusy || !folderImageFile}>{folderImageBusy ? 'Saving…' : 'Save changes'}</button></div></form></div>

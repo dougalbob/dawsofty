@@ -59,7 +59,7 @@ The private environment file should define the Access issuer, audience, and allo
 
 `.github/workflows/publish-container.yml` builds and publishes the image when a version tag matching `v*` is pushed. It uses the repository-provided `GITHUB_TOKEN` and grants the workflow `packages: write`; no personal access token is required. The first successful run creates the GHCR package and publishes `latest`, the version tag without the `v` prefix, and a commit-SHA tag.
 
-Before publishing, merge the validated source to the intended release branch, confirm GitHub Actions is enabled for the repository, and review the workflow run after pushing the version tag. Do not push a release tag until the image is intended to go live. Confirm that the published image can be pulled and passes a deployment smoke test before installing it from the Unraid template.
+The standard end-to-end release process (create/merge the PR into `main`, bump the minor version, push the `v*` tag from the merged `main` HEAD) is defined in `Handoff.md` under "GitHub publish process" and overrides this section. Review the workflow run after pushing the version tag. Do not push a release tag until the image is intended to go live. Confirm that the published image can be pulled and passes a deployment smoke test before installing it from the Unraid template.
 
 ## Unraid
 
