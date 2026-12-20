@@ -46,9 +46,38 @@ function categorySegments(relativePath) {
   return parent === '.' ? [] : parent.split('/').filter(Boolean);
 }
 
-function productFromFiles({ relativePath, displayName, files, isFolder = false }) {
+function groupArchiveFiles(files) {
+  const groups = new Map();
+  for (const file of files) {
+    let type;
+    let stem;
+    let matches;
+    if ((matches = file.name.match(/^(.*)\.part\d+\.rar$/i))) {
+      type = 'rar';
+      stem = matches[1];
+    } else if ((matches = file.name.match(/^(.*)\.r\d{2,}$/i))) {
+      type = 'rar';
+      stem = matches[1];
+    } else if ((matches = file.name.match(/^(.*)\.rar$/i))) {
+      type = 'rar';
+      stem = matches[1];
+    } else if ((matches = file.name.match(/^(.*)\.zip$/i))) {
+      type = 'zip';
+      stem = matches[1];
+    } else {
+      continue;
+    }
+
+    const key = `${type}:${stem.toLowerCase()}`;
+    if (!groups.has(key)) groups.set(key, { key, type, name: stem, files: [] });
+    groups.get(key).files.push(file);
+  }
+  return [...groups.values()];
+}
+
+function productFromFiles({ relativePath, displayName, files, isFolder = false, fileBaseDirectory, categoryPath: categoryPathOverride }) {
   const normalizedPath = toPosix(relativePath);
-  const baseDirectory = isFolder ? normalizedPath : path.posix.dirname(normalizedPath);
+  const baseDirectory = fileBaseDirectory ?? (isFolder ? normalizedPath : path.posix.dirname(normalizedPath));
   const fileList = files.map((file) => {
     const relativeToProduct = baseDirectory === '.'
       ? file.rootRelativePath
@@ -64,10 +93,35 @@ function productFromFiles({ relativePath, displayName, files, isFolder = false }
     id: randomUUID(),
     relativePath: normalizedPath,
     name: displayName,
-    categoryPath: categorySegments(normalizedPath),
+    categoryPath: categoryPathOverride || categorySegments(normalizedPath),
     files: fileList,
     archiveSizeBytes: files.reduce((total, file) => total + (isArchiveFile(file.name) ? file.sizeBytes : 0), 0)
   };
+}
+
+function productFromLooseFile(file) {
+  const extension = path.posix.extname(file.name);
+  const displayName = extension ? file.name.slice(0, -extension.length) : file.name;
+  return productFromFiles({
+    relativePath: file.rootRelativePath,
+    displayName,
+    files: [file]
+  });
+}
+
+function productsFromArchiveGroups(directory, groups) {
+  const categoryPath = directory.relativePath.split('/').filter(Boolean);
+  return groups.map((group) => {
+    const marker = `@archive-group-${group.type}-${encodeURIComponent(group.name.toLowerCase())}`;
+    const relativePath = directory.relativePath ? path.posix.join(directory.relativePath, marker) : marker;
+    return productFromFiles({
+      relativePath,
+      displayName: group.name,
+      files: group.files,
+      fileBaseDirectory: directory.relativePath || '.',
+      categoryPath
+    });
+  });
 }
 
 function collectProducts(tree, boundaryRule) {
@@ -83,29 +137,46 @@ function collectProducts(tree, boundaryRule) {
     const segments = directory.relativePath.split('/').filter(Boolean);
     const irProductFiles = segments.length === 3 && segments[0].toLowerCase() === 'irs' ? allFiles(directory) : [];
     const isIrProduct = !isRoot && boundaryRule === 'leaf' && irProductFiles.length > 0;
+    const archiveGroups = groupArchiveFiles(directFiles);
     const isLeafProduct = !isRoot && boundaryRule === 'leaf' && directFiles.length > 0 && !hasChildren;
     const containsArchive = directFiles.some((file) => isArchiveFile(file.name));
     const isArchiveFolderProduct = !isRoot && boundaryRule === 'archive-folder' && containsArchive;
 
-    if (isIrProduct || isLeafProduct || isArchiveFolderProduct) {
+    if (isIrProduct) {
       products.push(productFromFiles({
         relativePath: directory.relativePath,
         displayName: directory.name,
-        files: isIrProduct ? irProductFiles : directFiles,
+        files: irProductFiles,
         isFolder: true
       }));
-      if (isIrProduct) return;
+      return;
+    }
+
+    if (archiveGroups.length > 1) {
+      // Multiple distinct archive sets are separate products. Unrelated loose files in this
+      // multi-product folder are omitted so they can be organized separately on Unraid.
+      products.push(...productsFromArchiveGroups(directory, archiveGroups));
+    } else if (isLeafProduct || isArchiveFolderProduct) {
+      products.push(productFromFiles({
+        relativePath: directory.relativePath,
+        displayName: directory.name,
+        files: directFiles,
+        isFolder: true
+      }));
+    } else if (archiveGroups.length === 1) {
+      // Loose multipart sets at the library root remain a single product. Keep a lone root
+      // archive on its real relative path so existing metadata identities remain stable.
+      const group = archiveGroups[0];
+      if (isRoot && group.files.length === 1 && directFiles.length === 1) {
+        products.push(productFromLooseFile(group.files[0]));
+      } else {
+        products.push(...productsFromArchiveGroups(directory, archiveGroups));
+        const groupedFiles = new Set(group.files);
+        products.push(...directFiles.filter((file) => !groupedFiles.has(file)).map(productFromLooseFile));
+      }
     } else {
       // Loose files that do not belong to a product folder remain individual products.
-      for (const file of directFiles) {
-        const extension = path.posix.extname(file.name);
-        const displayName = extension ? file.name.slice(0, -extension.length) : file.name;
-        products.push(productFromFiles({
-          relativePath: file.rootRelativePath,
-          displayName,
-          files: [file]
-        }));
-      }
+      products.push(...directFiles.map(productFromLooseFile));
     }
 
     for (const child of directory.directories) visit(child);
