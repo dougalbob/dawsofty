@@ -70,6 +70,18 @@ const schema = `
     updated_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS product_support_files (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    sequence INTEGER NOT NULL,
+    extension TEXT NOT NULL CHECK (extension IN ('pdf', 'txt')),
+    mime_type TEXT NOT NULL,
+    stored_path TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (product_id, sequence)
+  );
+
   CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL
@@ -102,10 +114,18 @@ export function openDatabase(filename) {
   if (!productColumns.has('current_value_gbp')) {
     db.exec('ALTER TABLE products ADD COLUMN current_value_gbp REAL');
   }
+  if (!productColumns.has('tested_install')) {
+    db.exec('ALTER TABLE products ADD COLUMN tested_install INTEGER NOT NULL DEFAULT 0 CHECK (tested_install IN (0, 1))');
+  }
+  if (!productColumns.has('version_checked_on')) {
+    db.exec("ALTER TABLE products ADD COLUMN version_checked_on TEXT NOT NULL DEFAULT ''");
+  }
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (3, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (4, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (5, ?)').run(new Date().toISOString());
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (6, ?)').run(new Date().toISOString());
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (7, ?)').run(new Date().toISOString());
   return db;
 }
 

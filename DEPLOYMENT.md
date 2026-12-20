@@ -75,7 +75,7 @@ Admins use **Admin → Backups** (the profile button at the bottom of the sideba
 
 Backup archives are written to `SOUNDVAULT_BACKUP_DIR` (default `data/backups`). The Unraid template sets it to `/library/backups`, mapped read-write to a folder you choose. To keep backups out of the catalogue, create that folder **inside your audio library folder on the host**. The scanner skips it, so archives never appear as products. Mapping the same host folder read-write inside the read-only library mount is what lets the app write there.
 
-Restore is not yet automated: extract the archive and copy `soundvault.sqlite` and `images/` into the data directory while the container is stopped.
+Each archive also includes the install-instruction files in `support/`. Restore is not yet automated: extract the archive and copy `soundvault.sqlite`, `images/`, and `support/` into the data directory while the container is stopped.
 
 The app-data directory contains the SQLite database and uploaded JPGs. Back up the entire directory together, not just the database. The mounted audio library is the source of truth for files and does not need to be copied into the Soundvault backup.
 

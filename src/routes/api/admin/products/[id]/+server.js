@@ -4,6 +4,7 @@ import { listProducts } from '#lib/server/catalog.js';
 import { getDataDirectory, getDatabase } from '#lib/server/database.js';
 import { ImageValidationError, MAX_PRODUCT_IMAGE_BYTES, removeStoredImage, storeJpegImage } from '#lib/server/images.js';
 import { ensureDeveloper, ensureReleaseGroup, MetadataValidationError, normalizeProductMetadata } from '#lib/server/product-metadata.js';
+import { versionCheckProblem } from '#lib/version-check.js';
 import { readFormDataWithLimit } from '#lib/server/uploads.js';
 
 const MAX_REQUEST_BYTES = MAX_PRODUCT_IMAGE_BYTES + 256 * 1024;
@@ -15,7 +16,7 @@ export async function PUT({ params, request, locals }) {
   if (denied) return denied;
 
   const db = getDatabase();
-  const existing = db.prepare('SELECT id, image_path FROM products WHERE id = ? AND active = 1').get(params.id);
+  const existing = db.prepare('SELECT id, image_path, version_checked_on FROM products WHERE id = ? AND active = 1').get(params.id);
   if (!existing) return json({ error: 'Active product not found.' }, { status: 404 });
 
   let newImagePath = '';
@@ -32,6 +33,9 @@ export async function PUT({ params, request, locals }) {
       return json({ error: 'Product metadata must be valid JSON.' }, { status: 400 });
     }
     const metadata = normalizeProductMetadata(parsedMetadata);
+    // The date rule applies only when the date is first added or changed.
+    const problem = versionCheckProblem(metadata.versionCheckedOn, existing.version_checked_on);
+    if (problem) return json({ error: problem }, { status: 400 });
     const imageFile = form.get('image');
     const hasImage = imageFile && typeof imageFile.arrayBuffer === 'function';
     if (metadata.imageAction === 'replace' && !hasImage) {
@@ -65,7 +69,7 @@ export async function PUT({ params, request, locals }) {
         UPDATE products
         SET description = ?, instructions = ?, software_date = ?, developer_id = ?,
             developer_name = ?, developer_website = ?, product_website = ?, release_group_id = ?, release_group_name = ?,
-            current_value_gbp = ?, related_urls_json = ?, image_path = ?, updated_at = ?
+            current_value_gbp = ?, related_urls_json = ?, image_path = ?, tested_install = ?, version_checked_on = ?, updated_at = ?
         WHERE id = ? AND active = 1
       `).run(
         metadata.description,
@@ -80,6 +84,8 @@ export async function PUT({ params, request, locals }) {
         metadata.currentValueGbp,
         JSON.stringify(metadata.relatedUrls),
         nextImagePath,
+        metadata.testedInstall ? 1 : 0,
+        metadata.versionCheckedOn,
         now,
         existing.id
       );

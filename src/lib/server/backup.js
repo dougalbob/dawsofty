@@ -121,26 +121,30 @@ export async function createBackup({ db = getDatabase(), dataDirectory = getData
     await db.backup(snapshotPath);
     const productCount = await verifySnapshot(snapshotPath);
 
-    const imageSource = path.join(dataDirectory, 'images');
-    let imageCount = 0;
-    let includesImages = false;
-    try {
-      await stat(imageSource);
-      await cp(imageSource, path.join(staging, 'images'), { recursive: true });
-      imageCount = (await readdir(path.join(staging, 'images'))).length;
-      includesImages = true;
-    } catch (error) {
-      if (error?.code !== 'ENOENT') throw error;
+    // Product images and install-instruction files live in app data alongside the database.
+    const included = [];
+    const counts = {};
+    for (const folder of ['images', 'support']) {
+      const source = path.join(dataDirectory, folder);
+      try {
+        await stat(source);
+        await cp(source, path.join(staging, folder), { recursive: true });
+        counts[folder] = (await readdir(path.join(staging, folder))).length;
+        included.push(folder);
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error;
+      }
     }
 
     await writeFile(path.join(staging, 'manifest.json'), JSON.stringify({
       createdAt: createdAt.toISOString(),
       productCount,
-      imageCount,
-      contents: includesImages ? ['soundvault.sqlite', 'images/'] : ['soundvault.sqlite']
+      imageCount: counts.images ?? 0,
+      supportFileCount: counts.support ?? 0,
+      contents: ['soundvault.sqlite', ...included.map((folder) => `${folder}/`)]
     }, null, 2));
 
-    const entries = includesImages ? ['soundvault.sqlite', 'manifest.json', 'images'] : ['soundvault.sqlite', 'manifest.json'];
+    const entries = ['soundvault.sqlite', 'manifest.json', ...included];
     await createTarArchive({ gzip: true, file: partialPath, cwd: staging, portable: true }, entries);
     await rename(partialPath, path.join(backupDirectory, name));
 

@@ -60,10 +60,13 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
   const target = db.prepare('SELECT * FROM products WHERE id = ? AND active = 1').get(activeProductId);
   if (!target) throw new ReassignmentError('Active product not found.', 404);
 
+  const targetSupportCount = db.prepare('SELECT COUNT(*) AS n FROM product_support_files WHERE product_id = ?').get(activeProductId).n;
   const targetHasMetadata = Boolean(
     target.description || target.instructions || target.software_date || target.developer_id ||
       target.developer_name || target.developer_website || target.product_website || target.release_group_id ||
       target.release_group_name || target.current_value_gbp !== null || target.image_path ||
+      target.tested_install || target.version_checked_on ||
+      targetSupportCount > 0 ||
       (target.related_urls_json && target.related_urls_json !== '[]')
   );
   if (targetHasMetadata) {
@@ -76,7 +79,7 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
       UPDATE products SET
         description = ?, instructions = ?, software_date = ?, developer_id = ?,
         developer_name = ?, developer_website = ?, product_website = ?, release_group_id = ?, release_group_name = ?,
-        current_value_gbp = ?, image_path = ?, related_urls_json = ?, updated_at = ?
+        current_value_gbp = ?, image_path = ?, related_urls_json = ?, tested_install = ?, version_checked_on = ?, updated_at = ?
       WHERE id = ? AND active = 1
     `).run(
       source.description,
@@ -91,9 +94,12 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
       source.current_value_gbp,
       source.image_path,
       source.related_urls_json,
+      source.tested_install,
+      source.version_checked_on,
       now,
       activeProductId
     );
+    db.prepare('UPDATE product_support_files SET product_id = ? WHERE product_id = ?').run(activeProductId, unmatchedId);
     db.prepare('UPDATE products SET metadata_reassigned_to = ?, updated_at = ? WHERE id = ?')
       .run(activeProductId, now, unmatchedId);
   });
