@@ -6,7 +6,7 @@ Soundvault (`dougalbob/dawsofty`): a product-style catalogue for audio software 
 ## Session / delivery status
 - Current working branch is `arena/206c3238-dawsofty` (branched from `7ed520e2e2493bf992debee655497038aa70c2af` on `main`). Do not rename or switch branches.
 - This session implemented grouping-folder cards with branded cover images (see below) and bumped the package version to 0.4.0.
-- Delivery PR: opened from this branch right after the session's commits; the PR number is recorded in the final commit of this section before merge. The merge uses a merge commit (repository convention).
+- Delivery PR: [#16](https://github.com/dougalbob/dawsofty/pull/16), "Add product-sized folder cards with branded cover images", opened from this branch this session. The merge uses a merge commit (repository convention).
 - Release convention: after the merge, push tag `v0.4.0` from the merged `main` HEAD to trigger `.github/workflows/publish-container.yml`, which publishes `ghcr.io/dougalbob/dawsofty:latest` (plus semver and sha tags) — the tag the Unraid template pulls. Previous releases (v0.3.0–v0.3.4) used tags only, with no GitHub release objects.
 - The user has already renamed the Unraid grouping folder to "Neural DSP" and manually reassigned the affected metadata; they confirmed it was simpler than expected. A bulk "match by name" reassignment helper is therefore not wanted unless the user asks for it later.
 
