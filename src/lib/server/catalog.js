@@ -1,4 +1,5 @@
 import { getDatabase } from './database.js';
+import { listFolderImages } from './folder-images.js';
 
 export function formatArchiveSize(sizeBytes) {
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return '—';
@@ -59,6 +60,10 @@ export function listProducts(db = getDatabase()) {
       updatedAt: row.updated_at
     };
   });
+}
+
+export function getFolderImageMap(db = getDatabase()) {
+  return listFolderImages(db);
 }
 
 export function getScanStatus(db = getDatabase()) {

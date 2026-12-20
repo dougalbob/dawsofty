@@ -41,6 +41,12 @@
   let linkText = '';
   let saveNotice = '';
   let custom = {};
+  let folderImages = catalog.folderImages || {};
+  let folderImageModal = null;
+  let folderImageFile = null;
+  let folderImagePreview = '';
+  let folderImageBusy = false;
+  let folderImageMessage = '';
 
   function buildCategories(items) {
     const counts = new Map();
@@ -78,10 +84,22 @@
       if (path[0] !== active || path.length <= activeGroupPath.length + 1) continue;
       if (!activeGroupPath.every((segment, index) => path[index + 1] === segment)) continue;
       const name = path[activeGroupPath.length + 1];
-      counts.set(name, (counts.get(name) || 0) + 1);
+      const entry = counts.get(name) || { name, count: 0, images: [] };
+      entry.count += 1;
+      if (product.image && entry.images.length < 4) entry.images.push(product.image);
+      counts.set(name, entry);
     }
-    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count }));
+    return [...counts.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((entry) => {
+        const folderPath = [active, ...activeGroupPath, entry.name].join('/');
+        return { ...entry, path: folderPath, cover: folderImages[folderPath] || '' };
+      });
   })();
+  $: visibleFolders = childGroups.filter((child) => {
+    const needle = query.trim().toLowerCase();
+    return !needle || child.name.toLowerCase().includes(needle);
+  });
 
   onMount(() => {
     if (canEdit && !catalog.configured) {
@@ -108,6 +126,7 @@
           const result = await catalogResponse.json();
           products = result.products;
           categories = buildCategories(products);
+          if (result.folderImages) folderImages = result.folderImages;
         }
       } catch {
         scanMessage = 'Could not refresh library status.';
@@ -436,6 +455,81 @@
     editDraft.image = '';
   }
 
+  function openFolderImageModal() {
+    if (role !== 'admin' || !activeGroupPath.length) return;
+    const folderPath = [active, ...activeGroupPath].join('/');
+    folderImageModal = { path: folderPath, name: activeGroupPath.at(-1), cover: folderImages[folderPath] || '' };
+    folderImageFile = null;
+    folderImagePreview = '';
+    folderImageMessage = '';
+  }
+
+  function closeFolderImageModal() {
+    folderImageModal = null;
+    folderImageFile = null;
+    folderImagePreview = '';
+    folderImageMessage = '';
+  }
+
+  function chooseFolderImage(event) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    if (file.type !== 'image/jpeg' || file.size > 10 * 1024 * 1024) {
+      alert('Choose a JPG image no larger than 10 MB.');
+      event.currentTarget.value = '';
+      return;
+    }
+    folderImageFile = file;
+    const reader = new FileReader();
+    reader.onload = () => folderImagePreview = reader.result;
+    reader.readAsDataURL(file);
+  }
+
+  async function saveFolderImage(event) {
+    event.preventDefault();
+    if (!folderImageModal || !folderImageFile) return;
+    folderImageBusy = true;
+    folderImageMessage = '';
+    try {
+      const form = new FormData();
+      form.append('folderPath', folderImageModal.path);
+      form.append('imageAction', 'replace');
+      form.append('image', folderImageFile);
+      const response = await fetch('/api/admin/folders/image', { method: 'PUT', body: form });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not save the folder image (${response.status}).`);
+      folderImages = { ...folderImages, [result.folderImage.path]: result.folderImage.url };
+      closeFolderImageModal();
+    } catch (error) {
+      folderImageMessage = error.message;
+    } finally {
+      folderImageBusy = false;
+    }
+  }
+
+  async function removeFolderImage() {
+    if (!folderImageModal) return;
+    if (!confirm('Remove the branded folder image? The folder card falls back to the automatic collage.')) return;
+    folderImageBusy = true;
+    folderImageMessage = '';
+    try {
+      const form = new FormData();
+      form.append('folderPath', folderImageModal.path);
+      form.append('imageAction', 'remove');
+      const response = await fetch('/api/admin/folders/image', { method: 'PUT', body: form });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not remove the folder image (${response.status}).`);
+      const next = { ...folderImages };
+      delete next[folderImageModal.path];
+      folderImages = next;
+      closeFolderImageModal();
+    } catch (error) {
+      folderImageMessage = error.message;
+    } finally {
+      folderImageBusy = false;
+    }
+  }
+
   function selectDeveloper(event) {
     const name = event.currentTarget.value.trim();
     if (name.toLowerCase() === (selected.maker || '').trim().toLowerCase()) return;
@@ -479,14 +573,16 @@
       <div class="vendor-sections">{#each vendorProducts as vendor}<section class="vendor-section"><div class="vendor-heading"><div><h2><button onclick={() => filterVendor(vendor.name)}>{vendor.name} <span>↗</span></button></h2><p>{vendor.products.length} {vendor.products.length === 1 ? 'product' : 'products'}</p>{#if vendor.website}<a class="vendor-website-link" href={vendor.website} target="_blank" rel="noopener noreferrer">Vendor website ↗</a>{/if}</div><button class="vendor-view-all" onclick={() => filterVendor(vendor.name)}>View all products →</button></div><div class="product-grid">{#each vendor.products as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div></section>{/each}</div>
     {:else}
       <section class="page-heading"><div><div class="eyebrow">YOUR SOUND, IN ONE PLACE</div><h1>{selectedVendor || (active === 'All library' ? 'Your library' : activeGroupPath.at(-1) || active)}</h1><p class="subheading">{selectedVendor ? `Products by ${selectedVendor}.` : active === 'All library' ? 'Everything you need to make something great.' : `Browse ${[active, ...activeGroupPath].join(' / ')} and drill into its folders.`}</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{products.length}</span><span>products<br/>in your library</span></div></div></section>
-      {#if active !== 'All library' && activeGroupPath.length}<nav class="folder-breadcrumbs" aria-label="Library folder path"><button onclick={() => setLibraryFolderDepth(0)}>{active}</button>{#each activeGroupPath as segment, index}<span>/</span><button onclick={() => setLibraryFolderDepth(index + 1)}>{segment}</button>{/each}</nav>{/if}
-      {#if childGroups.length}<div class="folder-grid" aria-label="Subfolders">{#each childGroups as child (child.name)}<button class="folder-card" onclick={() => openLibraryFolder(child.name)}><span class="folder-icon">▰</span><span class="folder-name">{child.name}</span><small>{child.count} {child.count === 1 ? 'product' : 'products'}</small><span class="folder-arrow">→</span></button>{/each}</div>{/if}
+      {#if active !== 'All library' && activeGroupPath.length}<div class="folder-head-row"><nav class="folder-breadcrumbs" aria-label="Library folder path"><button onclick={() => setLibraryFolderDepth(0)}>{active}</button>{#each activeGroupPath as segment, index}<span>/</span><button onclick={() => setLibraryFolderDepth(index + 1)}>{segment}</button>{/each}</nav>{#if role === 'admin'}<button type="button" class="folder-image-btn" title="Set the branded image shown on this folder's card" onclick={openFolderImageModal}>✎ Folder image</button>{/if}</div>{/if}
       <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search products, developers..."/><kbd>⌘ K</kbd></label><div class="toolbar-right"><button class="filter-btn"><span>☷</span> Filters <i></i></button><span class="view-separator"></span><div class="view-switch"><button class:chosen={view==='grid'} aria-label="Grid view" onclick={() => view='grid'}>▦</button><button class:chosen={view==='list'} aria-label="List view" onclick={() => view='list'}>☰</button></div></div></div>
       <div class="results-line"><span><strong>{shown.length} products</strong>{active !== 'All library' ? ` in ${active}` : ''}</span><button class="sort-btn">Recently added <span>⌄</span></button></div>
-      {#if view === 'grid'}<div class="product-grid">{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
-      {:else}<div class="list-wrap"><div class="list-head"><span>PRODUCT</span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each shown as product (product.id)}<button class="list-row" onclick={() => selected = product}><span class="list-product"><i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></button>{/each}</div>{/if}
-      {#if shown.length === 0}<div class="empty-state"><div>⌕</div><h3>No products found</h3><p>Try a different search or category.</p></div>{/if}
+      {#if view === 'grid'}<div class="product-grid" aria-label="Folders and products">{#each visibleFolders as folder (folder.path)}<button class="product-card folder-product-card" onclick={() => openLibraryFolder(folder.name)}><div class="product-art folder-art">{#if folder.cover}<img class="folder-cover" src={folder.cover} alt=""/>{:else if folder.images.length === 1}<img class="folder-cover" src={folder.images[0]} alt=""/>{:else if folder.images.length > 1}<div class="folder-mosaic" style:grid-template-rows={folder.images.length > 2 ? '1fr 1fr' : '1fr'}>{#each folder.images as image}<img src={image} alt=""/>{/each}</div>{:else}<div class="art-grain"></div><span class="card-glyph">▰</span>{/if}<div class="art-scrim"></div><span class="art-label">Folder</span></div><div class="card-content"><div class="card-category">{[active, ...activeGroupPath].join(' / ')} <span>·</span> Folder</div><div class="card-name">{folder.name}</div><span class="card-maker">{folder.count} {folder.count === 1 ? 'product' : 'products'}</span><div class="card-footer"><span>Open folder</span><span class="card-arrow">↗</span></div></div></button>{/each}{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
+      {:else}<div class="list-wrap"><div class="list-head"><span>PRODUCT</span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each visibleFolders as folder (folder.path)}<button class="list-row folder-list-row" onclick={() => openLibraryFolder(folder.name)}><span class="list-product"><i class="list-art folder-list-art">{#if folder.cover}<img class="list-folder-cover" src={folder.cover} alt=""/>{:else}▰{/if}</i><span><strong>{folder.name}</strong><small>Folder · {folder.count} {folder.count === 1 ? 'product' : 'products'}</small></span></span><span>{[active, ...activeGroupPath].join(' / ')}</span><span>—</span><span>—</span></button>{/each}{#each shown as product (product.id)}<button class="list-row" onclick={() => selected = product}><span class="list-product"><i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></button>{/each}</div>{/if}
+      {#if shown.length === 0 && visibleFolders.length === 0}<div class="empty-state"><div>⌕</div><h3>No products found</h3><p>Try a different search or category.</p></div>{/if}
       <footer class="page-footer"><span>Showing {shown.length} of {products.length} products</span><span>{scanStatus.configured ? 'Files indexed from mounted library' : catalog.demoMode ? 'Illustrative sample inventory' : 'No mounted library configured'} <i class="sync-dot"></i></span></footer>
+    {/if}
+    {#if folderImageModal}
+      <div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && closeFolderImageModal()}><form class="edit-modal" onsubmit={saveFolderImage}><div class="modal-heading"><div><div class="eyebrow">ADMIN · FOLDER</div><h2>Folder image</h2></div><button type="button" class="close-modal" onclick={closeFolderImageModal}>×</button></div><p class="muted folder-image-path">{folderImageModal.path}</p>{#if folderImagePreview || folderImageModal.cover}<div class="image-preview"><img src={folderImagePreview || folderImageModal.cover} alt="Folder preview"/></div>{/if}<label class="form-field full">Branded image <span class="field-hint">JPG only · shown on the folder card</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseFolderImage}/></label>{#if folderImageMessage}<p class="review-message" role="status">{folderImageMessage}</p>{/if}<div class="modal-footer"><span>{folderImageModal.cover ? 'A branded image is set for this folder.' : 'No branded image — the card shows a collage of product images.'}</span>{#if folderImageModal.cover}<button type="button" class="cancel-btn danger-btn" disabled={folderImageBusy} onclick={removeFolderImage}>Remove image</button>{/if}<button type="button" class="cancel-btn" onclick={closeFolderImageModal}>Cancel</button><button type="submit" class="save-btn" disabled={folderImageBusy || !folderImageFile}>{folderImageBusy ? 'Saving…' : 'Save changes'}</button></div></form></div>
     {/if}
   </main>
 </div>

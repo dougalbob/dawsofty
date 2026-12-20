@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { getScanStatus, listProducts } from '#lib/server/catalog.js';
+import { getFolderImageMap, getScanStatus, listProducts } from '#lib/server/catalog.js';
 import { getDatabase } from '#lib/server/database.js';
 
 export function GET() {
   const db = getDatabase();
-  return json({ products: listProducts(db), scanStatus: getScanStatus(db) });
+  return json({ products: listProducts(db), folderImages: getFolderImageMap(db), scanStatus: getScanStatus(db) });
 }
