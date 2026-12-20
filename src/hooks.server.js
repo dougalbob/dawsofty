@@ -1,8 +1,10 @@
 import { dev } from '$app/environment';
+import { startBackupScheduler } from '#lib/server/backup.js';
 import { startScannerScheduler } from '#lib/server/scheduler.js';
 import { getAccessIdentity } from '#lib/server/access.js';
 
 startScannerScheduler();
+startBackupScheduler();
 
 export async function handle({ event, resolve }) {
   if (!dev && event.url.pathname === '/healthz' && event.request.method === 'GET') {

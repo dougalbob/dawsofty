@@ -13,7 +13,7 @@ function toPosix(value) {
   return value.split(path.sep).join('/');
 }
 
-async function readDirectoryTree(absolutePath, relativePath = '') {
+async function readDirectoryTree(absolutePath, relativePath = '', excludedPaths = new Set()) {
   const entries = await readdir(absolutePath, { withFileTypes: true });
   entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 
@@ -24,10 +24,12 @@ async function readDirectoryTree(absolutePath, relativePath = '') {
     // Hidden OS metadata and symlinks are not part of the catalogue inventory.
     if (entry.name.startsWith('.')) continue;
     const entryAbsolutePath = path.join(absolutePath, entry.name);
+    // Excluded folders (for example the backup folder inside the library) are never catalogued.
+    if (excludedPaths.has(path.resolve(entryAbsolutePath))) continue;
     const entryRelativePath = relativePath ? path.join(relativePath, entry.name) : entry.name;
 
     if (entry.isDirectory()) {
-      directories.push(await readDirectoryTree(entryAbsolutePath, entryRelativePath));
+      directories.push(await readDirectoryTree(entryAbsolutePath, entryRelativePath, excludedPaths));
     } else if (entry.isFile()) {
       const fileStats = await stat(entryAbsolutePath);
       files.push({
@@ -186,7 +188,7 @@ function collectProducts(tree, boundaryRule) {
   return products;
 }
 
-export async function discoverProducts(libraryRoot, boundaryRule = 'leaf') {
+export async function discoverProducts(libraryRoot, boundaryRule = 'leaf', { excludePaths = [] } = {}) {
   if (!['leaf', 'archive-folder'].includes(boundaryRule)) {
     throw new Error('Unsupported product boundary rule.');
   }
@@ -195,11 +197,12 @@ export async function discoverProducts(libraryRoot, boundaryRule = 'leaf') {
   const rootStats = await stat(root);
   if (!rootStats.isDirectory()) throw new Error('Library root must be a directory.');
 
-  const tree = await readDirectoryTree(root);
+  const excludedPaths = new Set(excludePaths.map((item) => path.resolve(item)));
+  const tree = await readDirectoryTree(root, '', excludedPaths);
   return collectProducts(tree, boundaryRule);
 }
 
-export async function scanLibrary({ db, libraryRoot, boundaryRule = (process.env.SOUNDVAULT_PRODUCT_BOUNDARY || 'leaf').trim() || 'leaf' }) {
+export async function scanLibrary({ db, libraryRoot, boundaryRule = (process.env.SOUNDVAULT_PRODUCT_BOUNDARY || 'leaf').trim() || 'leaf', excludePaths = [] }) {
   if (activeScans.has(db)) {
     const error = new Error('A library scan is already running.');
     error.code = 'SCAN_ALREADY_RUNNING';
@@ -214,7 +217,7 @@ export async function scanLibrary({ db, libraryRoot, boundaryRule = (process.env
   try {
     db.prepare(`INSERT INTO scan_runs (id, started_at, status) VALUES (?, ?, 'running')`).run(scanId, startedAt);
     runCreated = true;
-    const products = await discoverProducts(libraryRoot, boundaryRule);
+    const products = await discoverProducts(libraryRoot, boundaryRule, { excludePaths });
     const completedAt = new Date().toISOString();
     const upsertProduct = db.prepare(`
       INSERT INTO products (
