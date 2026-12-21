@@ -114,3 +114,28 @@
 .search input{min-width:0}.search-clear{flex:none;width:25px;height:25px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:#929296;font-size:18px;line-height:1}.search-clear:hover{background:#ffffff12;color:#f1f0ef}.search-clear:focus-visible,.sort-header:focus-visible{outline:1px solid var(--accent);outline-offset:2px}.sort-header{display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;white-space:nowrap}.sort-header:hover{color:#e1ecc6}.sort-indicator{color:#66676c;font-size:11px;line-height:1}.sort-header.sort-active .sort-indicator{color:var(--accent)}
 
 .audit-toggle{display:flex;align-items:center;gap:9px;color:var(--text-secondary,#a8a8a8);font-size:13px}.audit-list{display:grid;gap:14px;padding-bottom:40px}.audit-card{display:grid;grid-template-columns:minmax(190px,1.1fr) minmax(240px,1.5fr) auto;align-items:center;gap:20px;padding:20px;border:1px solid var(--line,#303136);border-radius:16px;background:var(--surface,#17181b)}.audit-product-head{display:flex;align-items:center;gap:14px;min-width:0}.audit-thumb{width:64px;height:64px;flex:none;object-fit:cover;border-radius:10px;background:#24252a}.audit-empty{display:grid;place-items:center;color:#777;font-size:28px}.audit-product-head h2{font-size:16px;margin:0 0 6px}.audit-product-head small{color:#999}.audit-missing .eyebrow{font-size:10px}.audit-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.audit-chip{font-size:12px;padding:6px 9px;border-radius:20px;background:#352b20;color:#f0c78d}.audit-complete{background:#1c3328;color:#9be0b4}.audit-actions{display:flex;gap:8px;flex-wrap:wrap}.audit-actions button{white-space:nowrap}.audit-list+.empty-state{margin-top:16px}@media(max-width:850px){.audit-card{grid-template-columns:1fr}.audit-actions{justify-content:flex-start}}
+
+/* Guided in-app tour */
+.tour-nav-pair{display:grid;gap:3px}
+.tour-anchor-section{border-radius:8px}
+.help-btn:hover,.help-btn:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+.tour-layer{position:fixed;inset:0;z-index:40;pointer-events:auto}
+.tour-dim{position:fixed;inset:0;background:#000000ad;backdrop-filter:blur(2px)}
+.tour-spotlight{position:fixed;border-radius:10px;border:2px solid var(--accent);box-shadow:0 0 0 9999px #000000ad,0 0 22px #d0f27640;pointer-events:none;transition:top .16s ease,left .16s ease,width .16s ease,height .16s ease}
+.tour-card{position:fixed;z-index:41;background:#17181b;border:1px solid #3c3e42;border-radius:12px;padding:18px 18px 15px;box-shadow:0 24px 64px #000c;opacity:0;transition:opacity .12s ease}
+.tour-card-ready{opacity:1}
+.tour-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.tour-step-badge{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent)}
+.tour-close{width:26px;height:26px;border:1px solid #303135;border-radius:6px;background:transparent;color:#9d9da2;font-size:18px;line-height:1;display:grid;place-items:center}
+.tour-close:hover,.tour-close:focus-visible{border-color:#575a60;color:#fff;outline:none}
+.tour-card h2{margin:0 0 8px;font:700 18px Manrope,sans-serif;letter-spacing:-.4px;color:#f6f5f2}
+.tour-card p{margin:0 0 15px;font-size:12px;line-height:1.6;color:#c2c2c6}
+.tour-progress{display:flex;align-items:center;gap:5px;margin-bottom:14px}
+.tour-progress span{width:14px;height:3px;border-radius:999px;background:#2f3136}
+.tour-progress span.done{background:#6e8341}
+.tour-progress span.active{width:24px;background:var(--accent)}
+.tour-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #292a2d;padding-top:12px}
+.tour-skip{border:0;background:transparent;padding:4px 0;font-size:10px;color:#8e8e94}
+.tour-skip:hover,.tour-skip:focus-visible{color:#e6e6e8;text-decoration:underline;outline:none}
+.tour-nav-buttons{display:flex;align-items:center;gap:8px}
+@media(prefers-reduced-motion:reduce){.tour-spotlight,.tour-card{transition:none}}

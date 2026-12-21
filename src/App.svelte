@@ -5,6 +5,8 @@
   import { eurToWholePounds } from './lib/currency.js';
   import { formatUkDate, versionCheckProblem } from './lib/version-check.js';
   import { sortCatalogProducts } from './lib/catalog-sort.js';
+  import GuidedTour from './lib/GuidedTour.svelte';
+  import { buildTourSteps, hasCompletedTour, markTourCompleted } from './lib/tour.js';
 
   export let catalog = { configured: false, products: [] };
   export let initialScanStatus = null;
@@ -40,6 +42,126 @@
   let personalAccountMessage = '';
   let personalStatusBusy = false;
   $: canUsePersonalTracking = canPersonalize || Boolean(catalog.demoMode);
+  let tourOpen = false;
+  let tourIndex = 0;
+  let tourSteps = [];
+  let tourSnapshot = null;
+  let tourSampleProduct = null;
+
+  function pickTourSampleProduct() {
+    if (tourSnapshot?.selected?.files?.length) return tourSnapshot.selected;
+    return (
+      products.find((product) => product.files?.some((file) => Boolean(file.downloadUrl))) ||
+      products.find((product) => product.files?.length) ||
+      products[0] ||
+      null
+    );
+  }
+
+  function applyTourStep(nextIndex) {
+    const step = tourSteps[nextIndex];
+    if (!step) return;
+    tourIndex = nextIndex;
+    clearSelection();
+    unmatchedMode = false;
+    developerMode = false;
+    adminMode = false;
+    auditMode = false;
+    vendorMode = false;
+    tagsMode = false;
+    selectedVendor = '';
+    personalStatusFilter = '';
+    editing = false;
+    folderImageModal = null;
+
+    if (step.view === 'detail' && tourSampleProduct) {
+      selected = tourSampleProduct;
+      if (mobileViewport) mobileSidebarOpen = false;
+    } else {
+      selected = null;
+      active = 'All library';
+      activeGroupPath = [];
+      query = '';
+      tagFilters = [];
+      if (step.openSidebar) {
+        if (mobileViewport) mobileSidebarOpen = true;
+        else sidebarCollapsed = false;
+      } else if (mobileViewport) {
+        mobileSidebarOpen = false;
+      }
+    }
+  }
+
+  function startTour() {
+    if (tourOpen) return;
+    tourSnapshot = {
+      selected,
+      active,
+      activeGroupPath: [...activeGroupPath],
+      query,
+      tagFilters: [...tagFilters],
+      personalStatusFilter,
+      selectedVendor,
+      vendorMode,
+      tagsMode,
+      unmatchedMode,
+      developerMode,
+      adminMode,
+      auditMode,
+      sidebarCollapsed,
+      mobileSidebarOpen
+    };
+    tourSampleProduct = pickTourSampleProduct();
+    const hasDownloads = Boolean(products.some((product) => product.files?.some((file) => Boolean(file.downloadUrl))));
+    tourSteps = buildTourSteps({
+      canUsePersonalTracking,
+      hasDownloads,
+      hasSampleProduct: Boolean(tourSampleProduct),
+      hasProductFiles: Boolean(tourSampleProduct?.files?.length)
+    });
+    tourOpen = true;
+    applyTourStep(0);
+  }
+
+  function nextTourStep() {
+    if (tourIndex < tourSteps.length - 1) applyTourStep(tourIndex + 1);
+    else closeTour();
+  }
+
+  function prevTourStep() {
+    if (tourIndex > 0) applyTourStep(tourIndex - 1);
+  }
+
+  function closeTour() {
+    tourOpen = false;
+    markTourCompleted();
+    if (tourSnapshot) {
+      selected = tourSnapshot.selected;
+      active = tourSnapshot.active;
+      activeGroupPath = tourSnapshot.activeGroupPath;
+      query = tourSnapshot.query;
+      tagFilters = tourSnapshot.tagFilters;
+      personalStatusFilter = tourSnapshot.personalStatusFilter;
+      selectedVendor = tourSnapshot.selectedVendor;
+      vendorMode = tourSnapshot.vendorMode;
+      tagsMode = tourSnapshot.tagsMode;
+      unmatchedMode = tourSnapshot.unmatchedMode;
+      developerMode = tourSnapshot.developerMode;
+      adminMode = tourSnapshot.adminMode;
+      auditMode = tourSnapshot.auditMode;
+      sidebarCollapsed = tourSnapshot.sidebarCollapsed;
+      mobileSidebarOpen = tourSnapshot.mobileSidebarOpen;
+      tourSnapshot = null;
+    }
+    tourSampleProduct = null;
+  }
+
+  onMount(() => {
+    const timer = window.setTimeout(() => {
+      if (!hasCompletedTour() && !editing && !folderImageModal) startTour();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  });
 
   onMount(() => {
     if (!catalog.demoMode) return;
@@ -1342,13 +1464,13 @@
       <section class="nav-group" aria-label="Filters">
         <div class="nav-label">FILTERS</div>
         <nav aria-label="Filters">
-          <button type="button" class="nav-item" class:active={tagsMode} onclick={openTagsBrowser} aria-label="Tags" title="Tags"><span class="nav-icon">⌗</span><span>Tags</span><span class="nav-count">{tagFacets.length}</span></button>
-          {#if canUsePersonalTracking}<button type="button" class="nav-item" class:active={personalStatusFilter === 'interested'} onclick={() => showPersonalStatuses('interested')} aria-label="Pinned" title="Pinned"><span class="nav-icon">📌</span><span>Pinned</span><span class="nav-count">{interestedCount}</span></button><button type="button" class="nav-item" class:active={personalStatusFilter === 'installed'} onclick={() => showPersonalStatuses('installed')} aria-label="Installed" title="Installed"><span class="nav-icon">✓</span><span>Installed</span><span class="nav-count">{installedCount}</span></button>{/if}
+          <button type="button" class="nav-item" class:active={tagsMode} onclick={openTagsBrowser} aria-label="Tags" title="Tags" data-tour="tags-nav"><span class="nav-icon">⌗</span><span>Tags</span><span class="nav-count">{tagFacets.length}</span></button>
+          {#if canUsePersonalTracking}<div class="tour-nav-pair" data-tour="personal-nav"><button type="button" class="nav-item" class:active={personalStatusFilter === 'interested'} onclick={() => showPersonalStatuses('interested')} aria-label="Pinned" title="Pinned"><span class="nav-icon">📌</span><span>Pinned</span><span class="nav-count">{interestedCount}</span></button><button type="button" class="nav-item" class:active={personalStatusFilter === 'installed'} onclick={() => showPersonalStatuses('installed')} aria-label="Installed" title="Installed"><span class="nav-icon">✓</span><span>Installed</span><span class="nav-count">{installedCount}</span></button></div>{/if}
         </nav>
       </section>
       <section class="nav-group" aria-label="Library">
         <div class="nav-label">LIBRARY</div>
-        <nav aria-label="Library">
+        <nav aria-label="Library" data-tour="library-nav">
           <button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && active === 'All library' && activeGroupPath.length === 0 && tagFilters.length === 0} onclick={resetToLibrary} aria-label="All library" title="All library"><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button>
           <button type="button" class="nav-item" class:active={vendorMode || !!selectedVendor} onclick={openVendors} aria-label="By developer" title="By developer"><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>
           {#each categories.filter(item => item.name !== 'All library') as item}<button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && active === item.name} onclick={() => category(item.name)} aria-label={item.name} title={item.name}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}
@@ -1366,9 +1488,9 @@
     <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button type="button" class="profile" class:active={adminMode} title={role === 'admin' ? 'Open the admin panel' : undefined} aria-label={role === 'admin' ? 'Open the admin panel' : 'Studio library profile'} onclick={() => role === 'admin' && openAdmin('currency')}><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
   </aside>
   <main id="top" class="main">
-    <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : personalStatusFilter === 'interested' ? 'Pinned' : personalStatusFilter === 'installed' ? 'Installed' : active}</strong></div><div class="top-actions"><button class="icon-btn" aria-label="Help">?</button><button class="icon-btn theme-btn" aria-label="Theme">◐</button><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
+    <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : personalStatusFilter === 'interested' ? 'Pinned' : personalStatusFilter === 'installed' ? 'Installed' : active}</strong></div><div class="top-actions"><button type="button" class="icon-btn help-btn" aria-label="Help — take a quick tour" title="Take a quick tour" data-tour="help-btn" onclick={startTour}>?</button><button class="icon-btn theme-btn" aria-label="Theme">◐</button><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
     {#if selected}
-      <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1>{#if canUsePersonalTracking}<div class="personal-status-controls" aria-label="Your product status"><span>Your status</span>{#if selected.personalStatus === 'interested'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Pinned status">📌 Pinned · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'interested')}>📌 Pinned</button>{/if}{#if selected.personalStatus === 'installed'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Installed status">✓ Installed · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'installed')}>✓ Mark installed</button>{/if}</div>{/if}<p class="detail-maker"><button class="text-vendor-link" onclick={() => filterVendor(selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span><span>Version {selected.version}</span>{#if selected.testedInstall}<span class="approved-badge" title="Tested successful install">✓ Approved</span>{/if}</div>{#if selected.tags?.length}<div class="detail-tag-badges">{#each selected.tags as tag (tag.name)}<button type="button" class="tag-badge detail-tag-badge" title={`Browse everything tagged ${tag.name}`} onclick={() => browseTag(tag.name)}>{tag.name}</button>{/each}</div>{/if}<p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{selected.maker}</strong></div><div><small>SOFTWARE DATE</small><strong>{selected.date}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{selected.releaseGroup || 'Not set'}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div><p class="version-check-line">{selected.versionCheckedOn ? `Last version date check ${formatUkDate(selected.versionCheckedOn)}` : 'Version date not yet checked'}</p>{#if selected.files?.length}<div class="detail-divider"></div><div class="section-title">Files in this product</div><ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><div class="archive-file-actions"><small>{formatFileSize(file.sizeBytes)}</small>{#if file.downloadUrl}<a class="archive-download-btn" href={file.downloadUrl} rel="noopener noreferrer" aria-label={`Download ${file.name}`}>⤓ Download</a>{/if}</div></li>{/each}</ul>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation"><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p>{#if selected.supportFiles?.length}<div class="support-buttons">{#each selected.supportFiles as file (file.id)}<a class="support-btn" href={file.url} download={file.name}>⤓ {file.name}</a>{/each}</div>{/if}</details></div></div></section>
+      <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1>{#if canUsePersonalTracking}<div class="personal-status-controls" aria-label="Your product status"><span>Your status</span>{#if selected.personalStatus === 'interested'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Pinned status">📌 Pinned · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'interested')}>📌 Pinned</button>{/if}{#if selected.personalStatus === 'installed'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Installed status">✓ Installed · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'installed')}>✓ Mark installed</button>{/if}</div>{/if}<p class="detail-maker"><button class="text-vendor-link" onclick={() => filterVendor(selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span><span>Version {selected.version}</span>{#if selected.testedInstall}<span class="approved-badge" title="Tested successful install">✓ Approved</span>{/if}</div>{#if selected.tags?.length}<div class="detail-tag-badges">{#each selected.tags as tag (tag.name)}<button type="button" class="tag-badge detail-tag-badge" title={`Browse everything tagged ${tag.name}`} onclick={() => browseTag(tag.name)}>{tag.name}</button>{/each}</div>{/if}<p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{selected.maker}</strong></div><div><small>SOFTWARE DATE</small><strong>{selected.date}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{selected.releaseGroup || 'Not set'}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div><p class="version-check-line">{selected.versionCheckedOn ? `Last version date check ${formatUkDate(selected.versionCheckedOn)}` : 'Version date not yet checked'}</p>{#if selected.files?.length}<div class="detail-divider"></div><div class="tour-anchor-section" data-tour="detail-files"><div class="section-title">Files in this product</div><ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><div class="archive-file-actions"><small>{formatFileSize(file.sizeBytes)}</small>{#if file.downloadUrl}<a class="archive-download-btn" href={file.downloadUrl} rel="noopener noreferrer" aria-label={`Download ${file.name}`}>⤓ Download</a>{/if}</div></li>{/each}</ul></div>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation" data-tour="detail-install"><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p>{#if selected.supportFiles?.length}<div class="support-buttons">{#each selected.supportFiles as file (file.id)}<a class="support-btn" href={file.url} download={file.name}>⤓ {file.name}</a>{/each}</div>{/if}</details></div></div></section>
       {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><div class="form-field full tag-field">Tags <span class="field-hint">Search and press Enter to add · at most 20 · new tags are saved to the tag list</span>{#if editDraft.tags?.length}<div class="tag-chip-row">{#each editDraft.tags as tag (tag.name)}<span class="tag-chip editable">{tag.name}{#if !tag.id}<small title="New tag — added to the tag list when you save">new</small>{/if}<button type="button" aria-label={`Remove ${tag.name}`} onclick={() => removeDraftTag(tag)}>×</button></span>{/each}</div>{/if}<div class="tag-input-row"><input bind:value={tagQuery} list="tag-options" placeholder="Start typing a tag…" oninput={() => tagMessage = ''} onkeydown={handleTagKeydown}/><datalist id="tag-options">{#each tagSuggestions as tag (tag.name)}<option value={tag.name}></option>{/each}</datalist>{#if tagQueryIsNew}<button type="button" class="tag-add-new" disabled={tagBusy} onclick={addNewTagFromQuery}>{tagBusy ? 'Adding…' : `+ Add “${tagQueryClean}”`}</button>{:else if tagQueryMatch}<button type="button" class="tag-add-new" onclick={() => addDraftTag(tagQueryMatch.name)}>+ Add “{tagQueryMatch.name}”</button>{/if}</div>{#if tagMessage}<span class="field-hint field-error">{tagMessage}</span>{/if}</div><label class="form-field">Software date / version<input bind:value={editDraft.date} placeholder="e.g. 2026 or 2.4.1"/></label><label class="form-field">Version date checked <span class="field-hint">UK format · today or within the last month when first added or changed</span><input type="date" bind:value={editDraft.versionCheckedOn} oninput={() => versionDateError = ''}/>{#if versionDateError}<span class="field-error">{versionDateError}</span>{/if}</label><label class="form-field checkbox-field"><input type="checkbox" bind:checked={editDraft.testedInstall}/> Tested successful install</label><label class="form-field">Current value (£GBP)<span class="value-input-row"><input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/>{#if role === 'admin'}<button type="button" class="eur-convert-btn" onclick={convertEurToGbp} disabled={!eurConvertible} title="Treat the entered amount as euros and convert it to whole pounds">€</button>{/if}</span></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><div class="form-field full">Install instructions files <span class="field-hint">PDF or TXT · 10 MB max each · named after the product automatically</span><input type="file" accept=".pdf,.txt,application/pdf,text/plain" disabled={supportUploading} onchange={uploadSupportFile}/>{#if selected.supportFiles?.length}<ul class="support-file-list">{#each selected.supportFiles as file (file.id)}<li><span>{file.name}</span><button type="button" onclick={() => removeSupportFile(file)}>Remove</button></li>{/each}</ul>{/if}{#if supportMessage}<span class="field-hint">{supportMessage}</span>{/if}</div><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
     {:else if auditMode}
       <section class="page-heading"><div><div class="eyebrow">ADMIN REVIEW</div><h1>Metadata audit</h1><p class="subheading">Complete the details that matter. Products disappear when every audited field is filled and at least one tag is assigned; ignoring affects this report only.</p></div><div class="heading-right"><label class="audit-toggle"><input type="checkbox" bind:checked={auditShowIgnored} onchange={loadAudit}/> Show ignored</label><div class="collection-stat"><span class="stat-number">{auditProducts.filter((product) => !product.auditIgnored).length}</span><span>products<br/>to review</span></div></div></section>
@@ -1437,7 +1559,7 @@
     {:else}
       <section class="page-heading"><div><div class="eyebrow">YOUR SOUND, IN ONE PLACE</div><h1>{selectedVendor || (active === 'All library' ? 'Your library' : activeGroupPath.at(-1) || active)}</h1><p class="subheading">{selectedVendor ? `Products by ${selectedVendor}.` : active === 'All library' ? 'Everything you need to make something great.' : `Browse ${[active, ...activeGroupPath].join(' / ')} and drill into its folders.`}</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{products.length}</span><span>products<br/>in your library</span></div></div></section>
       {#if active !== 'All library' && activeGroupPath.length}<div class="folder-head-row"><nav class="folder-breadcrumbs" aria-label="Library folder path"><button onclick={() => setLibraryFolderDepth(0)}>{active}</button>{#each activeGroupPath as segment, index}<span>/</span><button onclick={() => setLibraryFolderDepth(index + 1)}>{segment}</button>{/each}</nav>{#if role === 'admin'}<button type="button" class="folder-image-btn" title="Set the branded image shown on this folder's card" onclick={openFolderImageModal}>✎ Folder image</button>{/if}</div>{/if}
-      <div class="toolbar"><div class="search"><span class="search-icon" aria-hidden="true">⌕</span><input bind:this={searchInput} bind:value={query} aria-label="Search products, developers, categories, or tags" placeholder="Search products, developers, categories, tags..."/><kbd>⌘ K</kbd>{#if query}<button type="button" class="search-clear" aria-label="Clear search" title="Clear search" onclick={clearSearch}>×</button>{/if}</div><div class="toolbar-right"><span class="view-separator"></span><div class="view-switch"><button class:chosen={view==='grid'} aria-label="Grid view" onclick={() => { view = 'grid'; clearSelection(); }}>▦</button><button class:chosen={view==='list'} aria-label="List view" onclick={() => view='list'}>☰</button></div></div></div>
+      <div class="toolbar"><div class="search" data-tour="search"><span class="search-icon" aria-hidden="true">⌕</span><input bind:this={searchInput} bind:value={query} aria-label="Search products, developers, categories, or tags" placeholder="Search products, developers, categories, tags..."/><kbd>⌘ K</kbd>{#if query}<button type="button" class="search-clear" aria-label="Clear search" title="Clear search" onclick={clearSearch}>×</button>{/if}</div><div class="toolbar-right"><span class="view-separator"></span><div class="view-switch" data-tour="view-switch"><button class:chosen={view==='grid'} aria-label="Grid view" onclick={() => { view = 'grid'; clearSelection(); }}>▦</button><button class:chosen={view==='list'} aria-label="List view" onclick={() => view='list'}>☰</button></div></div></div>
       {#if querySuggestTags.length}<div class="tag-filter-row tag-suggest-row" aria-label="Tags matching your search"><span class="tag-filter-label">Matching tags</span>{#each querySuggestTags as facet (facet.name)}<button type="button" class="tag-chip" onclick={() => toggleTagFilter(facet.name)}>{facet.name} <small>{facet.count}</small></button>{/each}</div>{/if}{#if tagFilters.length}<div class="tag-filter-row tag-active-row" aria-label="Active tag filters"><span class="tag-filter-label">Filtered by</span>{#each tagFilters as name (name)}<button type="button" class="tag-chip active" title={`Remove the ${name} filter`} onclick={() => toggleTagFilter(name)}>{name} ×</button>{/each}<button type="button" class="tag-chip tag-chip-clear" onclick={clearTagFilters}>Clear all</button></div>{/if}<div class="results-line"><span><strong>{shown.length} products</strong>{active !== 'All library' ? ` in ${active}` : ''}</span>{#if selectionMode && !selectedIds.length}<span class="list-select-hint">Tick products to bulk-edit tags</span>{/if}<button class="sort-btn">Recently added <span>⌄</span></button></div>
       {#if view === 'grid'}<div class="product-grid" aria-label="Folders and products">{#each visibleFolders as folder (folder.path)}<button class="product-card folder-product-card" onclick={() => openLibraryFolder(folder.name)}><div class="product-art folder-art">{#if folder.cover}<img class="folder-cover" src={folder.cover} alt=""/>{:else if folder.images.length === 1}<img class="folder-cover" src={folder.images[0]} alt=""/>{:else if folder.images.length > 1}<div class="folder-mosaic" style:grid-template-rows={folder.images.length > 2 ? '1fr 1fr' : '1fr'}>{#each folder.images as image}<img src={image} alt=""/>{/each}</div>{:else}<div class="art-grain"></div><span class="card-glyph">▰</span>{/if}<div class="art-scrim"></div><span class="art-label">Folder</span></div><div class="card-content"><div class="card-category">{[active, ...activeGroupPath].join(' / ')} <span>·</span> Folder</div><div class="card-name">{folder.name}</div><span class="card-maker">{folder.count} {folder.count === 1 ? 'product' : 'products'}</span><div class="card-footer"><span>Open folder</span><span class="card-arrow">↗</span></div></div></button>{/each}{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span>{#if canUsePersonalTracking && product.personalStatus === 'interested'}<span class="personal-pin" role="img" aria-label="Pinned">📌</span>{:else if canUsePersonalTracking && product.personalStatus === 'installed'}<span class="installed-ribbon" role="img" aria-label="Installed">Installed</span>{/if}</div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-tags">{#each (product.tags || []).slice(0, 3) as tag (tag.name)}<span class="tag-badge" class:active={tagFilters.includes(tag.name)} role="button" tabindex="0" title={tagFilters.includes(tag.name) ? `Remove the ${tag.name} filter` : `Filter by ${tag.name}`} onclick={(event) => { event.stopPropagation(); toggleTagFilter(tag.name); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); toggleTagFilter(tag.name); } }}>{tag.name}</span>{/each}</div><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
       {:else}<div class="list-wrap">
@@ -1458,4 +1580,12 @@
       <div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && closeFolderImageModal()}><form class="edit-modal" onsubmit={saveFolderImage}><div class="modal-heading"><div><div class="eyebrow">ADMIN · FOLDER</div><h2>Folder image</h2></div><button type="button" class="close-modal" onclick={closeFolderImageModal}>×</button></div><p class="muted folder-image-path">{folderImageModal.path}</p>{#if folderImagePreview || folderImageModal.cover}<div class="image-preview"><img src={folderImagePreview || folderImageModal.cover} alt="Folder preview"/></div>{/if}<label class="form-field full">Branded image <span class="field-hint">JPG only · shown on the folder card</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseFolderImage}/></label>{#if folderImageMessage}<p class="review-message" role="status">{folderImageMessage}</p>{/if}<div class="modal-footer"><span>{folderImageModal.cover ? 'A branded image is set for this folder.' : 'No branded image — the card shows a collage of product images.'}</span>{#if folderImageModal.cover}<button type="button" class="cancel-btn danger-btn" disabled={folderImageBusy} onclick={removeFolderImage}>Remove image</button>{/if}<button type="button" class="cancel-btn" onclick={closeFolderImageModal}>Cancel</button><button type="submit" class="save-btn" disabled={folderImageBusy || !folderImageFile}>{folderImageBusy ? 'Saving…' : 'Save changes'}</button></div></form></div>
     {/if}
   </main>
+  <GuidedTour
+    open={tourOpen}
+    steps={tourSteps}
+    index={tourIndex}
+    onNext={nextTourStep}
+    onPrev={prevTourStep}
+    onClose={closeTour}
+  />
 </div>
