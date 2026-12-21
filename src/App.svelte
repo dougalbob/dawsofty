@@ -30,6 +30,10 @@
   let developerDraft = { id: '', name: '', website: '' };
   let developerMessage = '';
   let adminMode = false;
+  let auditMode = false;
+  let auditProducts = [];
+  let auditShowIgnored = false;
+  let auditMessage = '';
   let adminSection = 'currency';
   let currencyMessage = '';
   let personalAccounts = { allowedEmails: [], accounts: [] };
@@ -990,6 +994,40 @@
     editDraft.currentValueGbp = eurToWholePounds(editDraft.currentValueGbp, eurRateNumber);
   }
 
+  async function openAudit() {
+    closeNavigationDrawer(); clearSelection(); auditMode = true; adminMode = false; developerMode = false; unmatchedMode = false; tagsMode = false; selected = null;
+    await loadAudit();
+  }
+  async function loadAudit() {
+    auditMessage = '';
+    if (catalog.demoMode && role !== 'admin') {
+      let ignored = {};
+      try { ignored = JSON.parse(localStorage.getItem('soundvault-audit-ignored') || '{}'); } catch {}
+      auditProducts = products.map((product) => ({ ...product, auditIgnored: Boolean(ignored[product.id]), missing: [['Product image', !product.image], ['Description', !product.description?.trim()], ['Installation instructions', !product.instructions?.trim()], ['Software date / version', !product.date?.trim()], ['Developer', !product.maker?.trim()], ['Vendor website', !product.website?.trim()], ['Product website', !product.productWebsite?.trim()], ['Release group', !product.releaseGroup?.trim()], ['At least one tag', !product.tags?.length], ['Version date checked', !product.versionCheckedOn?.trim()]].filter(([, missing]) => missing).map(([name]) => name) })).filter((product) => (auditShowIgnored || !product.auditIgnored) && (product.auditIgnored || product.missing.length));
+      return;
+    }
+    try {
+      const response = await fetch(`/api/admin/audit${auditShowIgnored ? '?includeIgnored=1' : ''}`);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not load metadata audit.');
+      auditProducts = result.products;
+    } catch (error) { auditMessage = error.message; }
+  }
+  async function toggleAuditIgnored(product) {
+    if (catalog.demoMode && role !== 'admin') {
+      let ignored = {};
+      try { ignored = JSON.parse(localStorage.getItem('soundvault-audit-ignored') || '{}'); } catch {}
+      ignored[product.id] = !product.auditIgnored;
+      localStorage.setItem('soundvault-audit-ignored', JSON.stringify(ignored));
+      await loadAudit();
+      return;
+    }
+    const response = await fetch('/api/admin/audit', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productId: product.id, ignored: !product.auditIgnored }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { auditMessage = result.error || 'Could not update audit status.'; return; }
+    await loadAudit();
+  }
+
   async function openAdmin(section = 'currency') {
     closeNavigationDrawer();
     clearSelection();
@@ -1125,6 +1163,7 @@
           .then(async (response) => { if (response.ok) tagsList = (await response.json()).tags; })
           .catch(() => {});
         editing = false;
+        if (auditMode) { selected = null; await loadAudit(); }
         saveNotice = 'Changes saved to library';
         setTimeout(() => saveNotice = '', 2600);
       } catch (error) {
@@ -1139,6 +1178,7 @@
     let saved = true;
     try { localStorage.setItem('soundvault-product-edits', JSON.stringify(custom)); } catch { saved = false; }
     editing = false;
+    if (auditMode) { selected = null; await loadAudit(); }
     saveNotice = saved ? 'Changes saved in this browser' : 'Could not save edits in this browser';
     setTimeout(() => saveNotice = '', 2600);
   }
@@ -1314,9 +1354,10 @@
           {#each categories.filter(item => item.name !== 'All library') as item}<button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && active === item.name} onclick={() => category(item.name)} aria-label={item.name} title={item.name}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}
         </nav>
       </section>
-      {#if canScan || role === 'admin'}<section class="nav-group" aria-label="Admin">
+      {#if canScan || role === 'admin' || catalog.demoMode}<section class="nav-group" aria-label="Admin">
         <div class="nav-label">ADMIN</div>
         <nav aria-label="Admin">
+          {#if role === 'admin' || catalog.demoMode}<button type="button" class="nav-item" class:active={auditMode} onclick={openAudit} aria-label="Metadata audit" title="Metadata audit"><span class="nav-icon">⌕</span><span>Metadata audit</span></button>{/if}
           {#if canScan}<button type="button" class="nav-item" class:active={unmatchedMode} onclick={openUnmatched} aria-label="Metadata review" title="Metadata review"><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}
           {#if role === 'admin'}<button type="button" class="nav-item" class:active={developerMode} onclick={openDeveloperManager} aria-label="Manage developers" title="Manage developers"><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button>{/if}
         </nav>
@@ -1329,6 +1370,10 @@
     {#if selected}
       <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1>{#if canUsePersonalTracking}<div class="personal-status-controls" aria-label="Your product status"><span>Your status</span>{#if selected.personalStatus === 'interested'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Pinned status">📌 Pinned · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'interested')}>📌 Pinned</button>{/if}{#if selected.personalStatus === 'installed'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Installed status">✓ Installed · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'installed')}>✓ Mark installed</button>{/if}</div>{/if}<p class="detail-maker"><button class="text-vendor-link" onclick={() => filterVendor(selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span><span>Version {selected.version}</span>{#if selected.testedInstall}<span class="approved-badge" title="Tested successful install">✓ Approved</span>{/if}</div>{#if selected.tags?.length}<div class="detail-tag-badges">{#each selected.tags as tag (tag.name)}<button type="button" class="tag-badge detail-tag-badge" title={`Browse everything tagged ${tag.name}`} onclick={() => browseTag(tag.name)}>{tag.name}</button>{/each}</div>{/if}<p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{selected.maker}</strong></div><div><small>SOFTWARE DATE</small><strong>{selected.date}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{selected.releaseGroup || 'Not set'}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div><p class="version-check-line">{selected.versionCheckedOn ? `Last version date check ${formatUkDate(selected.versionCheckedOn)}` : 'Version date not yet checked'}</p>{#if selected.files?.length}<div class="detail-divider"></div><div class="section-title">Files in this product</div><ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><small>{formatFileSize(file.sizeBytes)}</small></li>{/each}</ul>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation"><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p>{#if selected.supportFiles?.length}<div class="support-buttons">{#each selected.supportFiles as file (file.id)}<a class="support-btn" href={file.url} download={file.name}>⤓ {file.name}</a>{/each}</div>{/if}</details></div></div></section>
       {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><div class="form-field full tag-field">Tags <span class="field-hint">Search and press Enter to add · at most 20 · new tags are saved to the tag list</span>{#if editDraft.tags?.length}<div class="tag-chip-row">{#each editDraft.tags as tag (tag.name)}<span class="tag-chip editable">{tag.name}{#if !tag.id}<small title="New tag — added to the tag list when you save">new</small>{/if}<button type="button" aria-label={`Remove ${tag.name}`} onclick={() => removeDraftTag(tag)}>×</button></span>{/each}</div>{/if}<div class="tag-input-row"><input bind:value={tagQuery} list="tag-options" placeholder="Start typing a tag…" oninput={() => tagMessage = ''} onkeydown={handleTagKeydown}/><datalist id="tag-options">{#each tagSuggestions as tag (tag.name)}<option value={tag.name}></option>{/each}</datalist>{#if tagQueryIsNew}<button type="button" class="tag-add-new" disabled={tagBusy} onclick={addNewTagFromQuery}>{tagBusy ? 'Adding…' : `+ Add “${tagQueryClean}”`}</button>{:else if tagQueryMatch}<button type="button" class="tag-add-new" onclick={() => addDraftTag(tagQueryMatch.name)}>+ Add “{tagQueryMatch.name}”</button>{/if}</div>{#if tagMessage}<span class="field-hint field-error">{tagMessage}</span>{/if}</div><label class="form-field">Software date / version<input bind:value={editDraft.date} placeholder="e.g. 2026 or 2.4.1"/></label><label class="form-field">Version date checked <span class="field-hint">UK format · today or within the last month when first added or changed</span><input type="date" bind:value={editDraft.versionCheckedOn} oninput={() => versionDateError = ''}/>{#if versionDateError}<span class="field-error">{versionDateError}</span>{/if}</label><label class="form-field checkbox-field"><input type="checkbox" bind:checked={editDraft.testedInstall}/> Tested successful install</label><label class="form-field">Current value (£GBP)<span class="value-input-row"><input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/>{#if role === 'admin'}<button type="button" class="eur-convert-btn" onclick={convertEurToGbp} disabled={!eurConvertible} title="Treat the entered amount as euros and convert it to whole pounds">€</button>{/if}</span></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><div class="form-field full">Install instructions files <span class="field-hint">PDF or TXT · 10 MB max each · named after the product automatically</span><input type="file" accept=".pdf,.txt,application/pdf,text/plain" disabled={supportUploading} onchange={uploadSupportFile}/>{#if selected.supportFiles?.length}<ul class="support-file-list">{#each selected.supportFiles as file (file.id)}<li><span>{file.name}</span><button type="button" onclick={() => removeSupportFile(file)}>Remove</button></li>{/each}</ul>{/if}{#if supportMessage}<span class="field-hint">{supportMessage}</span>{/if}</div><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
+    {:else if auditMode}
+      <section class="page-heading"><div><div class="eyebrow">ADMIN REVIEW</div><h1>Metadata audit</h1><p class="subheading">Complete the details that matter. Products disappear when every audited field is filled and at least one tag is assigned; ignoring affects this report only.</p></div><div class="heading-right"><label class="audit-toggle"><input type="checkbox" bind:checked={auditShowIgnored} onchange={loadAudit}/> Show ignored</label><div class="collection-stat"><span class="stat-number">{auditProducts.filter((product) => !product.auditIgnored).length}</span><span>products<br/>to review</span></div></div></section>
+      {#if auditMessage}<p class="review-message" role="alert">{auditMessage}</p>{/if}
+      {#if auditProducts.length}<div class="audit-list">{#each auditProducts as product (product.id)}<article class="audit-card"><div class="audit-product-head"><div>{#if product.image}<img class="audit-thumb" src={product.image} alt=""/>{:else}<span class="audit-thumb audit-empty">♫</span>{/if}<div><h2>{product.name}</h2><small>{product.category} · {product.maker || 'No developer'}</small></div></div></div><div class="audit-missing"><span class="eyebrow">MISSING INFORMATION</span><div class="audit-chips">{#each product.missing as field}<span class="audit-chip">{field}</span>{/each}{#if !product.missing.length}<span class="audit-chip audit-complete">Complete, but manually ignored</span>{/if}</div></div><div class="audit-actions"><button type="button" class="save-btn" onclick={() => { selected = product; void beginEdit(); }}>Edit details</button><button type="button" class="cancel-btn" onclick={() => toggleAuditIgnored(product)}>{product.auditIgnored ? 'Un-ignore' : 'Ignore in audit'}</button></div></article>{/each}</div>{:else}<div class="empty-state"><div>✓</div><h3>{auditShowIgnored ? 'Nothing to audit' : 'All caught up'}</h3><p>{auditShowIgnored ? 'No incomplete or ignored products are currently listed.' : 'Every product meets the audit criteria, or has been ignored. The library remains unchanged.'}</p></div>{/if}
     {:else if unmatchedMode}
       <section class="page-heading"><div><div class="eyebrow">ADMIN REVIEW</div><h1>Unmatched metadata</h1><p class="subheading">Metadata from moved or removed products stays here until you choose where it belongs.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{unmatched.length}</span><span>records<br/>to review</span></div></div></section>
       {#if unmatchedMessage}<p class="review-message" role="status">{unmatchedMessage}</p>{/if}

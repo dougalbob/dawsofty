@@ -174,6 +174,9 @@ export function openDatabase(filename) {
     seedTags();
   }
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (9, ?)').run(new Date().toISOString());
+  const auditColumns = new Set(db.pragma('table_info(products)').map((column) => column.name));
+  if (!auditColumns.has('audit_ignored')) db.exec('ALTER TABLE products ADD COLUMN audit_ignored INTEGER NOT NULL DEFAULT 0 CHECK (audit_ignored IN (0, 1))');
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (10, ?)').run(new Date().toISOString());
   return db;
 }
 
