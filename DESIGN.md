@@ -50,6 +50,8 @@ Persist an app-generated product ID so edits remain associated with a product ac
 ## Interface direction
 A clean, organized, product-website feel inspired by the linked Native Instruments collection page, with a dark theme included from the beginning. Use shared theme tokens so additional themes can be added without reworking page components. Keep animation restrained. Prioritize category navigation, search, image-led product cards, clear detail pages, and an alternate compact/list presentation where useful.
 
+All chrome colours live in the shared token set defined in `src/app.css` (`:root`), and each theme is a `[data-theme]` block overriding those tokens — no component rework is needed to add one. A topbar picker (◐) offers the shipped themes: Studio (default), Synthwave, Tape Deck, Velvet, and Daylight (light). The choice persists in `localStorage` (`soundvault-theme`) and is applied before first paint by an inline script in `src/app.html`. Product-art gradients, glyph scrims, the installed ribbon, and avatar chips are deliberate fixed artwork, not themed. New themes should keep the same structure: every token in the Studio block must be defined.
+
 ## Documents and repository privacy
 Maintain `Sandbox.md` for Arena environment issues and resolutions, and `Handoff.md` as an AI-oriented end-of-session summary. Public docs use generic mount examples and placeholder environment values only; never record private host paths, real email addresses, credentials, or other identifying deployment details.
 

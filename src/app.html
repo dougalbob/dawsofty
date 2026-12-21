@@ -4,6 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101113" />
+    <script>
+      // Apply the saved theme before first paint (issue #47). Default: Studio.
+      (function () {
+        var themes = ['studio', 'synthwave', 'tape', 'velvet', 'daylight'];
+        var theme = 'studio';
+        try {
+          var saved = localStorage.getItem('soundvault-theme');
+          if (saved && themes.indexOf(saved) !== -1) theme = saved;
+        } catch (error) {
+          /* storage unavailable — keep the default */
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">
