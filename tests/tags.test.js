@@ -11,6 +11,7 @@ import {
   normalizeTagNames
 } from '../src/lib/server/product-metadata.js';
 import {
+  bulkApplyProductTags,
   createTag,
   deleteTag,
   ensureTag,
@@ -321,6 +322,133 @@ test('admin tag routes list, create, rename, and remove tags with origin checks'
         method: 'POST',
         headers: { Origin: 'https://attacker.example.invalid', 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: 'Sneaky' })
+      }),
+      locals: adminLocals
+    });
+    assert.equal(crossOrigin.status, 403);
+  } finally {
+    closeDatabaseForTests();
+    if (previousDataDirectory === undefined) delete process.env.SOUNDVAULT_DATA_DIR;
+    else process.env.SOUNDVAULT_DATA_DIR = previousDataDirectory;
+    if (previousDatabasePath === undefined) delete process.env.SOUNDVAULT_DB_PATH;
+    else process.env.SOUNDVAULT_DB_PATH = previousDatabasePath;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('bulk tag changes add and remove tags across several products at once', () => {
+  const db = openDatabase(':memory:');
+  try {
+    addProduct(db, { id: 'p1', name: 'Kick One' });
+    addProduct(db, { id: 'p2', name: 'Kick Two' });
+    addProduct(db, { id: 'p3', name: 'Snare' });
+    setProductTags(db, 'p1', ['Drums']);
+    setProductTags(db, 'p2', ['Drums', 'Reverb']);
+
+    const added = bulkApplyProductTags(db, ['p1', 'p2', 'p3'], { add: ['Drum Library'] });
+    assert.deepEqual(added, { updated: 3, unchanged: 0, missing: [], created: [] });
+    assert.deepEqual(getProductTags(db, 'p1').map((tag) => tag.name), ['Drum Library', 'Drums']);
+    assert.deepEqual(getProductTags(db, 'p3').map((tag) => tag.name), ['Drum Library']);
+
+    const removed = bulkApplyProductTags(db, ['p1', 'p2'], { remove: ['Reverb', 'Drums'] });
+    assert.equal(removed.updated, 2);
+    assert.deepEqual(getProductTags(db, 'p1').map((tag) => tag.name), ['Drum Library']);
+    assert.deepEqual(getProductTags(db, 'p2').map((tag) => tag.name), ['Drum Library']);
+
+    const noop = bulkApplyProductTags(db, ['p3'], { add: ['drum library'] });
+    assert.deepEqual(noop, { updated: 0, unchanged: 1, missing: [], created: [] });
+
+    const skipped = bulkApplyProductTags(db, ['p3', 'ghost'], { add: ['Samples'] });
+    assert.deepEqual(skipped.missing, ['ghost']);
+    assert.equal(skipped.updated, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('bulk tag changes create tags that have not been used before', () => {
+  const db = openDatabase(':memory:');
+  try {
+    addProduct(db, { id: 'p1', name: 'Kick One' });
+    addProduct(db, { id: 'p2', name: 'Kick Two' });
+    setProductTags(db, 'p1', ['Drums']);
+
+    const fresh = 'Zeta Console Tape';
+    const result = bulkApplyProductTags(db, ['p1', 'p2'], { add: [fresh] });
+    assert.deepEqual(result.created, [fresh]);
+    assert.equal(result.updated, 2);
+    assert.ok(listTags(db).some((tag) => tag.name === fresh));
+    assert.deepEqual(getProductTags(db, 'p2').map((tag) => tag.name), [fresh]);
+
+    const again = bulkApplyProductTags(db, ['p2'], { add: [fresh.toLowerCase()] });
+    assert.deepEqual(again.created, []);
+    assert.equal(again.unchanged, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('bulk tag changes reject empty selections, empty tag lists, and over-long products', () => {
+  const db = openDatabase(':memory:');
+  try {
+    addProduct(db, { id: 'p1', name: 'Crowded' });
+    addProduct(db, { id: 'p2', name: 'Another' });
+    assert.throws(() => bulkApplyProductTags(db, [], { add: ['Drums'] }), /at least one product/);
+    assert.throws(() => bulkApplyProductTags(db, ['p1'], {}), /at least one tag/);
+    setProductTags(db, 'p1', Array.from({ length: 20 }, (_, index) => `Bulk ${index}`));
+    assert.throws(() => bulkApplyProductTags(db, ['p1'], { add: ['Drums'] }), /more than 20 tags/);
+    assert.equal(getProductTags(db, 'p2').length, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('bulk tag endpoint applies changes and enforces admin plus same-origin access', async () => {
+  const { POST } = await import('../src/routes/api/admin/tags/bulk/+server.js');
+  const { closeDatabaseForTests, getDatabase } = await import('../src/lib/server/database.js');
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'soundvault-tag-bulk-'));
+  const dbPath = path.join(directory, 'soundvault.sqlite');
+  const previousDataDirectory = process.env.SOUNDVAULT_DATA_DIR;
+  const previousDatabasePath = process.env.SOUNDVAULT_DB_PATH;
+  process.env.SOUNDVAULT_DATA_DIR = directory;
+  process.env.SOUNDVAULT_DB_PATH = dbPath;
+  try {
+    const seed = openDatabase(dbPath);
+    addProduct(seed, { id: 'p1', name: 'Kick One' });
+    addProduct(seed, { id: 'p2', name: 'Kick Two' });
+    seed.close();
+
+    const adminLocals = { access: { configured: true, authenticated: true, role: 'admin' } };
+    const makeRequest = (body) => new Request('https://catalog.example.invalid/api/admin/tags/bulk', {
+      method: 'POST',
+      headers: { Origin: 'https://catalog.example.invalid', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+
+    const response = await POST({
+      request: makeRequest({ productIds: ['p1', 'p2'], add: ['Drums', 'Drum Library'], remove: [] }),
+      locals: adminLocals
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.updated, 2);
+    assert.deepEqual(getProductTags(getDatabase(), 'p1').map((tag) => tag.name), ['Drum Library', 'Drums']);
+
+    const invalid = await POST({ request: makeRequest({ productIds: [], add: ['Drums'] }), locals: adminLocals });
+    assert.equal(invalid.status, 400);
+
+    const removed = await POST({ request: makeRequest({ productIds: ['p1'], add: [], remove: ['Drums'] }), locals: adminLocals });
+    assert.equal(removed.status, 200);
+    assert.deepEqual(getProductTags(getDatabase(), 'p1').map((tag) => tag.name), ['Drum Library']);
+
+    const userLocals = { access: { configured: true, authenticated: true, role: 'user' } };
+    assert.equal((await POST({ request: makeRequest({ productIds: ['p1'], add: ['EQ'] }), locals: userLocals })).status, 403);
+
+    const crossOrigin = await POST({
+      request: new Request('https://catalog.example.invalid/api/admin/tags/bulk', {
+        method: 'POST',
+        headers: { Origin: 'https://attacker.example.invalid', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productIds: ['p1'], add: ['EQ'] })
       }),
       locals: adminLocals
     });

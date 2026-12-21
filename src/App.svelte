@@ -43,6 +43,14 @@
   let tagBusy = false;
   let tagDraft = { id: '', name: '' };
   let tagAdminMessage = '';
+  let selectedIds = [];
+  let bulkMode = 'add';
+  let bulkTags = [];
+  const MAX_TAG_NAME_LENGTH = 40;
+  let bulkQuery = '';
+  let bulkBusy = false;
+  let bulkMessage = '';
+  let bulkError = '';
   let active = 'All library';
   let activeGroupPath = [];
   let query = '';
@@ -115,6 +123,14 @@
     return `${product.name} ${product.maker} ${product.category} ${product.group} ${(product.tags || []).map((tag) => tag.name).join(' ')}`
       .toLowerCase().includes(needle);
   });
+  $: selectionMode = canEdit && view === 'list';
+  $: allVisibleSelected = shown.length > 0 && shown.every((product) => selectedIds.includes(product.id));
+  $: bulkQueryClean = bulkQuery.trim().replace(/\s+/g, ' ');
+  $: bulkQueryMatch = knownTags.find((tag) => tag.name.toLowerCase() === bulkQueryClean.toLowerCase());
+  $: bulkSuggestions = !bulkQueryClean ? [] : knownTags
+    .filter((tag) => tag.name.toLowerCase().includes(bulkQueryClean.toLowerCase())
+      && !bulkTags.some((chosen) => chosen.toLowerCase() === tag.name.toLowerCase()))
+    .slice(0, 6);
   $: knownTags = tagsList.length
     ? tagsList
     : [...new Map(products.flatMap((product) => product.tags || []).map((tag) => [tag.name.toLowerCase(), tag])).values()]
@@ -259,6 +275,7 @@
   }
 
   async function openUnmatched() {
+    clearSelection();
     unmatchedMode = true;
     adminMode = false;
     developerMode = false;
@@ -296,6 +313,7 @@
   }
 
   async function openDeveloperManager() {
+    clearSelection();
     developerMode = true;
     adminMode = false;
     vendorMode = false;
@@ -443,6 +461,7 @@
   }
 
   function openTagsBrowser() {
+    clearSelection();
     tagsMode = true;
     query = '';
     vendorMode = false;
@@ -456,6 +475,7 @@
   }
 
   function browseTag(name) {
+    clearSelection();
     addTagFilter(name);
     selected = null;
     tagsMode = true;
@@ -602,11 +622,147 @@
     }
   }
 
-  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
-  function openLibraryFolder(name) { activeGroupPath = [...activeGroupPath, name]; selected = null; }
-  function setLibraryFolderDepth(depth) { activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
-  function openVendors() { vendorMode = true; tagsMode = false; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
-  function filterVendor(name) { vendorMode = false; tagsMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function clearSelection() {
+    selectedIds = [];
+    bulkTags = [];
+    bulkQuery = '';
+    bulkMessage = '';
+    bulkError = '';
+  }
+
+  function toggleSelection(id) {
+    selectedIds = selectedIds.includes(id)
+      ? selectedIds.filter((item) => item !== id)
+      : [...selectedIds, id];
+    bulkMessage = '';
+    bulkError = '';
+    if (role === 'admin' && !tagsList.length) void loadTags();
+  }
+
+  function toggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      const visible = new Set(shown.map((product) => product.id));
+      selectedIds = selectedIds.filter((id) => !visible.has(id));
+    } else {
+      selectedIds = [...new Set([...selectedIds, ...shown.map((product) => product.id)])];
+    }
+    bulkMessage = '';
+    bulkError = '';
+    if (role === 'admin' && !tagsList.length) void loadTags();
+  }
+
+  function addBulkTag(rawName) {
+    const name = String(rawName || '').trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    if (bulkTags.some((tag) => tag.toLowerCase() === name.toLowerCase())) {
+      bulkQuery = '';
+      return;
+    }
+    if (bulkTags.length >= 20) {
+      bulkError = 'Choose at most 20 tags at a time.';
+      return;
+    }
+    bulkTags = [...bulkTags, name];
+    bulkQuery = '';
+    bulkError = '';
+  }
+
+  function removeBulkTag(name) {
+    bulkTags = bulkTags.filter((tag) => tag !== name);
+  }
+
+  function handleBulkKeydown(event) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (bulkQueryMatch) {
+      addBulkTag(bulkQueryMatch.name);
+      return;
+    }
+    if (!bulkQueryClean) return;
+    if (bulkQueryClean.length > MAX_TAG_NAME_LENGTH) {
+      bulkError = `Tag names can be ${MAX_TAG_NAME_LENGTH} characters or fewer.`;
+      return;
+    }
+    addBulkTag(bulkQueryClean);
+  }
+
+  async function applyBulkTags() {
+    if (bulkBusy || !selectedIds.length) return;
+    if (!bulkTags.length && bulkQueryMatch) addBulkTag(bulkQueryMatch.name);
+    if (!bulkTags.length) {
+      if (bulkQueryClean) bulkError = `No tag matches “${bulkQueryClean}”. Create it in Admin → Tags or the product editor first.`;
+      return;
+    }
+    const tagsToApply = [...bulkTags];
+    bulkError = '';
+    const verb = bulkMode === 'add' ? 'Added' : 'Removed';
+
+    if (role !== 'admin') {
+      // Prototype mode keeps the same edits in this browser only.
+      const touched = [];
+      for (const id of selectedIds) {
+        const product = products.find((item) => item.id === id);
+        if (!product) continue;
+        const current = (product.tags || []).map((tag) => tag.name);
+        const next = bulkMode === 'add'
+          ? [...current, ...tagsToApply.filter((name) => !current.some((existing) => existing.toLowerCase() === name.toLowerCase()))]
+          : current.filter((name) => !tagsToApply.some((tag) => tag.toLowerCase() === name.toLowerCase()));
+        custom[id] = { ...(custom[id] || {}), tags: next.map((name) => ({ id: '', name })) };
+        touched.push(id);
+      }
+      products = products.map((product) => touched.includes(product.id)
+        ? { ...product, tags: custom[product.id].tags }
+        : product);
+      if (selected) selected = products.find((product) => product.id === selected.id) || selected;
+      try { localStorage.setItem('soundvault-product-edits', JSON.stringify(custom)); } catch { /* storage may be unavailable */ }
+      bulkMessage = `${verb} ${tagsToApply.join(', ')} on ${touched.length} ${touched.length === 1 ? 'product' : 'products'} — this browser only; sign in as admin to write to the library.`;
+      bulkTags = [];
+      bulkQuery = '';
+      return;
+    }
+
+    bulkBusy = true;
+    try {
+      const response = await fetch('/api/admin/tags/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productIds: selectedIds,
+          add: bulkMode === 'add' ? tagsToApply : [],
+          remove: bulkMode === 'remove' ? tagsToApply : []
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not apply the tags (${response.status}).`);
+      const notes = [`${verb} ${tagsToApply.join(', ')} on ${result.updated} ${result.updated === 1 ? 'product' : 'products'}.`];
+      if (result.unchanged) notes.push(`${result.unchanged} already matched.`);
+      if (result.created?.length) notes.push(`New ${result.created.length === 1 ? 'tag' : 'tags'}: ${result.created.join(', ')}.`);
+      if (result.missing?.length) notes.push(`${result.missing.length} no longer active.`);
+      if (result.created?.length) void loadTags();
+      bulkMessage = notes.join(' ');
+      bulkTags = [];
+      bulkQuery = '';
+      const catalogResponse = await fetch('/api/catalog');
+      if (catalogResponse.ok) {
+        const refreshed = await catalogResponse.json();
+        products = refreshed.products;
+        categories = buildCategories(products);
+        if (refreshed.folderImages) folderImages = refreshed.folderImages;
+        if (selected) selected = products.find((product) => product.id === selected.id) || selected;
+        selectedIds = selectedIds.filter((id) => products.some((product) => product.id === id));
+      }
+    } catch (error) {
+      bulkError = error.message;
+    } finally {
+      bulkBusy = false;
+    }
+  }
+
+  function category(name) { clearSelection(); active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function openLibraryFolder(name) { clearSelection(); activeGroupPath = [...activeGroupPath, name]; selected = null; }
+  function setLibraryFolderDepth(depth) { clearSelection(); activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
+  function openVendors() { clearSelection(); vendorMode = true; tagsMode = false; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function filterVendor(name) { clearSelection(); vendorMode = false; tagsMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
   async function beginEdit() {
     editDraft = {
       ...selected,
@@ -655,6 +811,7 @@
   }
 
   async function openAdmin(section = 'currency') {
+    clearSelection();
     adminMode = true;
     adminSection = section;
     developerMode = false;
@@ -1026,10 +1183,11 @@
     {:else}
       <section class="page-heading"><div><div class="eyebrow">YOUR SOUND, IN ONE PLACE</div><h1>{selectedVendor || (active === 'All library' ? 'Your library' : activeGroupPath.at(-1) || active)}</h1><p class="subheading">{selectedVendor ? `Products by ${selectedVendor}.` : active === 'All library' ? 'Everything you need to make something great.' : `Browse ${[active, ...activeGroupPath].join(' / ')} and drill into its folders.`}</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{products.length}</span><span>products<br/>in your library</span></div></div></section>
       {#if active !== 'All library' && activeGroupPath.length}<div class="folder-head-row"><nav class="folder-breadcrumbs" aria-label="Library folder path"><button onclick={() => setLibraryFolderDepth(0)}>{active}</button>{#each activeGroupPath as segment, index}<span>/</span><button onclick={() => setLibraryFolderDepth(index + 1)}>{segment}</button>{/each}</nav>{#if role === 'admin'}<button type="button" class="folder-image-btn" title="Set the branded image shown on this folder's card" onclick={openFolderImageModal}>✎ Folder image</button>{/if}</div>{/if}
-      <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search products, developers..."/><kbd>⌘ K</kbd></label><div class="toolbar-right"><button class="filter-btn"><span>☷</span> Filters <i></i></button><span class="view-separator"></span><div class="view-switch"><button class:chosen={view==='grid'} aria-label="Grid view" onclick={() => view='grid'}>▦</button><button class:chosen={view==='list'} aria-label="List view" onclick={() => view='list'}>☰</button></div></div></div>
-      {#if querySuggestTags.length}<div class="tag-filter-row tag-suggest-row" aria-label="Tags matching your search"><span class="tag-filter-label">Matching tags</span>{#each querySuggestTags as facet (facet.name)}<button type="button" class="tag-chip" onclick={() => toggleTagFilter(facet.name)}>{facet.name} <small>{facet.count}</small></button>{/each}</div>{/if}{#if tagFilters.length}<div class="tag-filter-row tag-active-row" aria-label="Active tag filters"><span class="tag-filter-label">Filtered by</span>{#each tagFilters as name (name)}<button type="button" class="tag-chip active" title={`Remove the ${name} filter`} onclick={() => toggleTagFilter(name)}>{name} ×</button>{/each}<button type="button" class="tag-chip tag-chip-clear" onclick={clearTagFilters}>Clear all</button></div>{/if}<div class="results-line"><span><strong>{shown.length} products</strong>{active !== 'All library' ? ` in ${active}` : ''}</span><button class="sort-btn">Recently added <span>⌄</span></button></div>
+      <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search products, developers..."/><kbd>⌘ K</kbd></label><div class="toolbar-right"><button class="filter-btn"><span>☷</span> Filters <i></i></button><span class="view-separator"></span><div class="view-switch"><button class:chosen={view==='grid'} aria-label="Grid view" onclick={() => { view = 'grid'; clearSelection(); }}>▦</button><button class:chosen={view==='list'} aria-label="List view" onclick={() => view='list'}>☰</button></div></div></div>
+      {#if querySuggestTags.length}<div class="tag-filter-row tag-suggest-row" aria-label="Tags matching your search"><span class="tag-filter-label">Matching tags</span>{#each querySuggestTags as facet (facet.name)}<button type="button" class="tag-chip" onclick={() => toggleTagFilter(facet.name)}>{facet.name} <small>{facet.count}</small></button>{/each}</div>{/if}{#if tagFilters.length}<div class="tag-filter-row tag-active-row" aria-label="Active tag filters"><span class="tag-filter-label">Filtered by</span>{#each tagFilters as name (name)}<button type="button" class="tag-chip active" title={`Remove the ${name} filter`} onclick={() => toggleTagFilter(name)}>{name} ×</button>{/each}<button type="button" class="tag-chip tag-chip-clear" onclick={clearTagFilters}>Clear all</button></div>{/if}<div class="results-line"><span><strong>{shown.length} products</strong>{active !== 'All library' ? ` in ${active}` : ''}</span>{#if selectionMode && !selectedIds.length}<span class="list-select-hint">Tick products to bulk-edit tags</span>{/if}<button class="sort-btn">Recently added <span>⌄</span></button></div>
       {#if view === 'grid'}<div class="product-grid" aria-label="Folders and products">{#each visibleFolders as folder (folder.path)}<button class="product-card folder-product-card" onclick={() => openLibraryFolder(folder.name)}><div class="product-art folder-art">{#if folder.cover}<img class="folder-cover" src={folder.cover} alt=""/>{:else if folder.images.length === 1}<img class="folder-cover" src={folder.images[0]} alt=""/>{:else if folder.images.length > 1}<div class="folder-mosaic" style:grid-template-rows={folder.images.length > 2 ? '1fr 1fr' : '1fr'}>{#each folder.images as image}<img src={image} alt=""/>{/each}</div>{:else}<div class="art-grain"></div><span class="card-glyph">▰</span>{/if}<div class="art-scrim"></div><span class="art-label">Folder</span></div><div class="card-content"><div class="card-category">{[active, ...activeGroupPath].join(' / ')} <span>·</span> Folder</div><div class="card-name">{folder.name}</div><span class="card-maker">{folder.count} {folder.count === 1 ? 'product' : 'products'}</span><div class="card-footer"><span>Open folder</span><span class="card-arrow">↗</span></div></div></button>{/each}{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-tags">{#each (product.tags || []).slice(0, 3) as tag (tag.name)}<span class="tag-badge" class:active={tagFilters.includes(tag.name)} role="button" tabindex="0" title={tagFilters.includes(tag.name) ? `Remove the ${tag.name} filter` : `Filter by ${tag.name}`} onclick={(event) => { event.stopPropagation(); toggleTagFilter(tag.name); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); toggleTagFilter(tag.name); } }}>{tag.name}</span>{/each}</div><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
-      {:else}<div class="list-wrap"><div class="list-head"><span>PRODUCT</span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each visibleFolders as folder (folder.path)}<button class="list-row folder-list-row" onclick={() => openLibraryFolder(folder.name)}><span class="list-product"><i class="list-art folder-list-art">{#if folder.cover}<img class="list-folder-cover" src={folder.cover} alt=""/>{:else}▰{/if}</i><span><strong>{folder.name}</strong><small>Folder · {folder.count} {folder.count === 1 ? 'product' : 'products'}</small></span></span><span>{[active, ...activeGroupPath].join(' / ')}</span><span>—</span><span>—</span></button>{/each}{#each shown as product (product.id)}<button class="list-row" onclick={() => selected = product}><span class="list-product"><i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}{#if product.tags?.length} · {product.tags.map((tag) => tag.name).join(', ')}{/if}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></button>{/each}</div>{/if}
+      {:else}<div class="list-wrap"><div class="list-head"><span class="list-head-product">{#if selectionMode}<input type="checkbox" class="row-select" aria-label="Select all products in this view" title="Select all products in this view" checked={allVisibleSelected} onchange={toggleSelectAllVisible}/>{/if}<span>PRODUCT</span></span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each visibleFolders as folder (folder.path)}<button class="list-row folder-list-row" onclick={() => openLibraryFolder(folder.name)}><span class="list-product"><i class="list-art folder-list-art">{#if folder.cover}<img class="list-folder-cover" src={folder.cover} alt=""/>{:else}▰{/if}</i><span><strong>{folder.name}</strong><small>Folder · {folder.count} {folder.count === 1 ? 'product' : 'products'}</small></span></span><span>{[active, ...activeGroupPath].join(' / ')}</span><span>—</span><span>—</span></button>{/each}{#each shown as product (product.id)}<div class="list-row" role="button" tabindex="0" onclick={() => selected = product} onkeydown={(event) => { if (event.target.closest('input')) return; if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selected = product; } }}><span class="list-product">{#if selectionMode}<input type="checkbox" class="row-select" aria-label={`Select ${product.name}`} checked={selectedIds.includes(product.id)} onclick={(event) => event.stopPropagation()} onchange={() => toggleSelection(product.id)}/>{/if}<i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}{#if product.tags?.length} · {product.tags.map((tag) => tag.name).join(', ')}{/if}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></div>{/each}</div>
+      {#if selectionMode && selectedIds.length}<div class="bulk-bar" role="region" aria-label="Bulk tag editing"><div class="bulk-summary"><strong>{selectedIds.length}</strong><span>{selectedIds.length === 1 ? 'product' : 'products'} selected</span><div class="bulk-mode"><button type="button" class:active={bulkMode === 'add'} onclick={() => { bulkMode = 'add'; bulkError = ''; bulkMessage = ''; }}>Add tags</button><button type="button" class:active={bulkMode === 'remove'} onclick={() => { bulkMode = 'remove'; bulkError = ''; bulkMessage = ''; }}>Remove tags</button></div></div><div class="bulk-tag-area">{#each bulkTags as name (name)}<span class="tag-chip editable">{name}<button type="button" aria-label={`Do not change ${name}`} onclick={() => removeBulkTag(name)}>×</button></span>{/each}<input class="bulk-input" bind:value={bulkQuery} list="bulk-tag-options" placeholder="Search tags to {bulkMode === 'add' ? 'add' : 'remove'}…" oninput={() => bulkError = ''} onkeydown={handleBulkKeydown}/>{#if bulkQueryClean && !bulkQueryMatch && !bulkTags.some((tag) => tag.toLowerCase() === bulkQueryClean.toLowerCase())}<button type="button" class="tag-chip create" title={`Create the tag ${bulkQueryClean}`} onclick={() => addBulkTag(bulkQueryClean)}>+ Create “{bulkQueryClean}”</button>{/if}{#if bulkSuggestions.length}<span class="bulk-suggest">{#each bulkSuggestions as suggestion (suggestion.name)}<button type="button" class="tag-chip" title={`Add ${suggestion.name}`} onclick={() => addBulkTag(suggestion.name)}>{suggestion.name}</button>{/each}</span>{/if}<datalist id="bulk-tag-options">{#each knownTags as tag (tag.name)}<option value={tag.name}></option>{/each}</datalist></div><div class="bulk-actions">{#if bulkMessage}<span class="bulk-message" role="status">{bulkMessage}</span>{/if}{#if bulkError}<span class="bulk-error" role="alert">{bulkError}</span>{/if}<span class="bulk-hint">{#if bulkTags.length}{bulkMode === 'add' ? 'Add these tags' : 'Remove these tags'}{:else if bulkQueryMatch}Press Enter or click the match to add “{bulkQueryMatch.name}”{:else if bulkQueryClean}Press Enter or click + Create to add “{bulkQueryClean}” as a new tag{:else}Type to search existing tags{/if}</span><button type="button" class="cancel-btn" onclick={clearSelection}>Cancel</button><button type="button" class="save-btn" disabled={bulkBusy || (!bulkTags.length && !bulkQueryMatch)} onclick={applyBulkTags}>{bulkBusy ? 'Applying…' : `${bulkMode === 'add' ? 'Add' : 'Remove'} tags`}</button></div></div>{/if}{/if}
       {#if shown.length === 0 && visibleFolders.length === 0}<div class="empty-state"><div>⌕</div><h3>No products found</h3><p>Try a different search or category.</p></div>{/if}
       <footer class="page-footer"><span>Showing {totalInView} of {products.length} products</span><span>{scanStatus.configured ? 'Files indexed from mounted library' : catalog.demoMode ? 'Illustrative sample inventory' : 'No mounted library configured'} <i class="sync-dot"></i></span></footer>
     {/if}
