@@ -4,6 +4,7 @@ import { listProducts } from '#lib/server/catalog.js';
 import { getDataDirectory, getDatabase } from '#lib/server/database.js';
 import { ImageValidationError, MAX_PRODUCT_IMAGE_BYTES, removeStoredImage, storeJpegImage } from '#lib/server/images.js';
 import { ensureDeveloper, ensureReleaseGroup, MetadataValidationError, normalizeProductMetadata } from '#lib/server/product-metadata.js';
+import { setProductTags } from '#lib/server/tags.js';
 import { versionCheckProblem } from '#lib/version-check.js';
 import { readFormDataWithLimit } from '#lib/server/uploads.js';
 
@@ -65,6 +66,7 @@ export async function PUT({ params, request, locals }) {
     const save = db.transaction(() => {
       const developerId = ensureDeveloper(db, metadata.developerName, metadata.developerWebsite);
       const releaseGroupId = ensureReleaseGroup(db, metadata.releaseGroupName);
+      if (metadata.tags !== undefined) setProductTags(db, existing.id, metadata.tags);
       db.prepare(`
         UPDATE products
         SET description = ?, instructions = ?, software_date = ?, developer_id = ?,

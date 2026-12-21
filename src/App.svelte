@@ -35,6 +35,14 @@
   let releaseGroups = [];
   let releaseGroupDraft = { id: '', name: '' };
   let releaseGroupMessage = '';
+  let tagsList = [];
+  let tagFilters = [];
+  let tagsMode = false;
+  let tagQuery = '';
+  let tagMessage = '';
+  let tagBusy = false;
+  let tagDraft = { id: '', name: '' };
+  let tagAdminMessage = '';
   let active = 'All library';
   let activeGroupPath = [];
   let query = '';
@@ -79,12 +87,53 @@
       activeGroupPath.length === path.length - 1 &&
       activeGroupPath.every((segment, index) => path[index + 1] === segment)
     );
-    return inCurrentFolder && (!selectedVendor || product.maker === selectedVendor) &&
-      `${product.name} ${product.maker} ${product.category} ${product.group}`.toLowerCase().includes(query.toLowerCase());
+    const matchesTags = tagFilters.every((name) => (product.tags || []).some((tag) => tag.name === name));
+    return inCurrentFolder && (!selectedVendor || product.maker === selectedVendor) && matchesTags &&
+      `${product.name} ${product.maker} ${product.category} ${product.group} ${(product.tags || []).map((tag) => tag.name).join(' ')}`.toLowerCase().includes(query.toLowerCase());
   });
   $: vendors = [...new Set(products.map(p => p.maker).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  $: tagFacets = (() => {
+    const counts = new Map();
+    for (const product of products) {
+      for (const tag of product.tags || []) counts.set(tag.name, (counts.get(tag.name) || 0) + 1);
+    }
+    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count }));
+  })();
+  $: visibleTagFacets = tagFacets.filter((facet) =>
+    !query.trim() || facet.name.toLowerCase().includes(query.trim().toLowerCase()));
+  $: querySuggestTags = (() => {
+    const needle = query.trim().toLowerCase();
+    if (needle.length < 2) return [];
+    return tagFacets
+      .filter((facet) => facet.name.toLowerCase().includes(needle) && !tagFilters.includes(facet.name))
+      .slice(0, 8);
+  })();
+  $: tagResults = products.filter((product) => {
+    if (!tagFilters.every((name) => (product.tags || []).some((tag) => tag.name === name))) return false;
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return `${product.name} ${product.maker} ${product.category} ${product.group} ${(product.tags || []).map((tag) => tag.name).join(' ')}`
+      .toLowerCase().includes(needle);
+  });
+  $: knownTags = tagsList.length
+    ? tagsList
+    : [...new Map(products.flatMap((product) => product.tags || []).map((tag) => [tag.name.toLowerCase(), tag])).values()]
+      .sort((a, b) => a.name.localeCompare(b.name));
+  $: tagQueryClean = tagQuery.trim().replace(/\s+/g, ' ');
+  $: tagQueryMatch = knownTags.find((tag) => tag.name.toLowerCase() === tagQueryClean.toLowerCase());
+  $: tagQueryIsNew = Boolean(tagQueryClean) && !tagQueryMatch &&
+    !(editDraft.tags || []).some((tag) => tag.name.toLowerCase() === tagQueryClean.toLowerCase());
+  $: tagSuggestions = (() => {
+    const chosen = new Set((editDraft.tags || []).map((tag) => tag.name.toLowerCase()));
+    return knownTags
+      .filter((tag) => !chosen.has(tag.name.toLowerCase()) &&
+        (!tagQueryClean || tag.name.toLowerCase().includes(tagQueryClean.toLowerCase())))
+      .slice(0, 20);
+  })();
   $: vendorProducts = vendors.map(name => {
-    const vendorItems = products.filter(p => p.maker === name && `${p.name} ${p.maker} ${p.category}`.toLowerCase().includes(query.toLowerCase()));
+    const vendorItems = products.filter(p => p.maker === name &&
+      tagFilters.every((name) => (p.tags || []).some((tag) => tag.name === name)) &&
+      `${p.name} ${p.maker} ${p.category} ${(p.tags || []).map((tag) => tag.name).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
     return { name, website: products.find((product) => product.maker === name && product.website)?.website || '', products: vendorItems };
   }).filter(v => v.products.length);
   $: childGroups = (() => {
@@ -214,6 +263,7 @@
     adminMode = false;
     developerMode = false;
     vendorMode = false;
+    tagsMode = false;
     selectedVendor = '';
     active = 'All library';
     activeGroupPath = [];
@@ -249,6 +299,7 @@
     developerMode = true;
     adminMode = false;
     vendorMode = false;
+    tagsMode = false;
     selectedVendor = '';
     unmatchedMode = false;
     active = 'All library';
@@ -318,6 +369,7 @@
     adminSection = 'release-groups';
     developerMode = false;
     vendorMode = false;
+    tagsMode = false;
     selectedVendor = '';
     unmatchedMode = false;
     active = 'All library';
@@ -376,11 +428,185 @@
     }
   }
 
-  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function toggleTagFilter(name) {
+    tagFilters = tagFilters.includes(name)
+      ? tagFilters.filter((item) => item !== name)
+      : [...tagFilters, name];
+  }
+
+  function addTagFilter(name) {
+    if (!tagFilters.includes(name)) tagFilters = [...tagFilters, name];
+  }
+
+  function clearTagFilters() {
+    tagFilters = [];
+  }
+
+  function openTagsBrowser() {
+    tagsMode = true;
+    query = '';
+    vendorMode = false;
+    selectedVendor = '';
+    selected = null;
+    unmatchedMode = false;
+    developerMode = false;
+    adminMode = false;
+    active = 'All library';
+    activeGroupPath = [];
+  }
+
+  function browseTag(name) {
+    addTagFilter(name);
+    selected = null;
+    tagsMode = true;
+    vendorMode = false;
+    selectedVendor = '';
+    unmatchedMode = false;
+    developerMode = false;
+    adminMode = false;
+    active = 'All library';
+    activeGroupPath = [];
+  }
+
+  function addDraftTag(rawName) {
+    const name = String(rawName || '').trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    const current = editDraft.tags || [];
+    if (current.some((tag) => tag.name.toLowerCase() === name.toLowerCase())) {
+      tagMessage = 'That tag is already on this product.';
+      tagQuery = '';
+      return;
+    }
+    if (current.length >= 20) {
+      tagMessage = 'A product can have at most 20 tags.';
+      return;
+    }
+    const existing = knownTags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+    editDraft = { ...editDraft, tags: [...current, { id: existing?.id || '', name: existing?.name || name }] };
+    tagQuery = '';
+    tagMessage = '';
+  }
+
+  function removeDraftTag(tag) {
+    editDraft = { ...editDraft, tags: (editDraft.tags || []).filter((item) => item.name !== tag.name) };
+    tagMessage = '';
+  }
+
+  function handleTagKeydown(event) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (tagQueryMatch) {
+      addDraftTag(tagQueryMatch.name);
+      return;
+    }
+    if (tagQueryClean) tagMessage = `No tag matches “${tagQueryClean}”. Use Add to create it.`;
+  }
+
+  async function addNewTagFromQuery() {
+    if (!tagQueryClean) return;
+    if (role !== 'admin') {
+      addDraftTag(tagQueryClean);
+      return;
+    }
+    tagBusy = true;
+    tagMessage = '';
+    try {
+      const response = await fetch('/api/admin/tags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: tagQueryClean })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not create the tag (${response.status}).`);
+      tagsList = [...tagsList, result.tag].sort((a, b) => a.name.localeCompare(b.name));
+      addDraftTag(result.tag.name);
+    } catch (error) {
+      tagMessage = error.message;
+    } finally {
+      tagBusy = false;
+    }
+  }
+
+  async function loadTags() {
+    tagAdminMessage = '';
+    try {
+      const response = await fetch('/api/admin/tags');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not load tags (${response.status}).`);
+      tagsList = result.tags;
+    } catch (error) {
+      tagAdminMessage = error.message;
+    }
+  }
+
+  async function openTagManager() {
+    adminMode = true;
+    adminSection = 'tags';
+    tagsMode = false;
+    tagDraft = { id: '', name: '' };
+    await loadTags();
+  }
+
+  function editTagRecord(tag) {
+    tagDraft = { id: tag.id, name: tag.name };
+    tagAdminMessage = '';
+  }
+
+  async function saveTagRecord(event) {
+    event.preventDefault();
+    tagAdminMessage = '';
+    const isEditing = Boolean(tagDraft.id);
+    const previousName = isEditing ? tagsList.find((tag) => tag.id === tagDraft.id)?.name : '';
+    try {
+      const response = await fetch(isEditing
+        ? `/api/admin/tags/${encodeURIComponent(tagDraft.id)}`
+        : '/api/admin/tags', {
+        method: isEditing ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: tagDraft.name })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not save the tag (${response.status}).`);
+      tagDraft = { id: '', name: '' };
+      await loadTags();
+      products = products.map((product) => ({
+        ...product,
+        tags: (product.tags || []).map((tag) => tag.id === result.tag.id ? { id: result.tag.id, name: result.tag.name } : tag)
+      }));
+      if (selected) selected = products.find((product) => product.id === selected.id) || selected;
+      if (previousName) tagFilters = tagFilters.map((name) => name === previousName ? result.tag.name : name);
+      tagAdminMessage = isEditing ? 'Tag updated.' : 'Tag added.';
+    } catch (error) {
+      tagAdminMessage = error.message;
+    }
+  }
+
+  async function deleteTagRecord(tag) {
+    if (!confirm(`Remove the ${tag.name} tag? It will be taken off every product, but product records stay.`)) return;
+    tagAdminMessage = '';
+    try {
+      const response = await fetch(`/api/admin/tags/${encodeURIComponent(tag.id)}`, { method: 'DELETE' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not remove the tag (${response.status}).`);
+      products = products.map((product) => ({
+        ...product,
+        tags: (product.tags || []).filter((item) => item.id !== tag.id)
+      }));
+      if (selected) selected = products.find((product) => product.id === selected.id) || selected;
+      tagFilters = tagFilters.filter((name) => name !== tag.name);
+      tagDraft = { id: '', name: '' };
+      await loadTags();
+      tagAdminMessage = 'Tag removed.';
+    } catch (error) {
+      tagAdminMessage = error.message;
+    }
+  }
+
+  function category(name) { active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
   function openLibraryFolder(name) { activeGroupPath = [...activeGroupPath, name]; selected = null; }
   function setLibraryFolderDepth(depth) { activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
-  function openVendors() { vendorMode = true; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
-  function filterVendor(name) { vendorMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function openVendors() { vendorMode = true; tagsMode = false; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function filterVendor(name) { vendorMode = false; tagsMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
   async function beginEdit() {
     editDraft = {
       ...selected,
@@ -392,6 +618,9 @@
     originalVersionCheckedOn = selected.versionCheckedOn || '';
     versionDateError = '';
     supportMessage = '';
+    tagQuery = '';
+    tagMessage = '';
+    tagBusy = false;
     linkText = (selected.links || []).join('\n');
     imageFile = null;
     imageAction = 'keep';
@@ -399,13 +628,15 @@
     saveNotice = '';
     if (role === 'admin') {
       try {
-        const [developerResponse, releaseGroupResponse, settingsResponse] = await Promise.all([
+        const [developerResponse, releaseGroupResponse, tagResponse, settingsResponse] = await Promise.all([
           fetch('/api/admin/developers'),
           fetch('/api/admin/release-groups'),
+          fetch('/api/admin/tags'),
           fetch('/api/admin/settings')
         ]);
         if (developerResponse.ok) developers = (await developerResponse.json()).developers;
         if (releaseGroupResponse.ok) releaseGroups = (await releaseGroupResponse.json()).releaseGroups;
+        if (tagResponse.ok) tagsList = (await tagResponse.json()).tags;
         if (settingsResponse.ok) {
           const settings = await settingsResponse.json();
           eurToGbpRate = settings.eurToGbpRate == null ? '' : String(settings.eurToGbpRate);
@@ -413,6 +644,7 @@
       } catch {
         developers = [];
         releaseGroups = [];
+        tagsList = [];
       }
     }
   }
@@ -427,6 +659,7 @@
     adminSection = section;
     developerMode = false;
     vendorMode = false;
+    tagsMode = false;
     selectedVendor = '';
     unmatchedMode = false;
     active = 'All library';
@@ -434,6 +667,7 @@
     selected = null;
     if (section === 'currency') await loadCurrencyRate();
     else if (section === 'release-groups') await openReleaseGroupManager();
+    else if (section === 'tags') await openTagManager();
     else if (section === 'backups') await loadBackups();
   }
 
@@ -537,6 +771,7 @@
         testedInstall: Boolean(editDraft.testedInstall),
         versionCheckedOn: editDraft.versionCheckedOn || '',
         relatedUrls: editDraft.links,
+        tags: (editDraft.tags || []).map((tag) => tag.name),
         imageAction
       }));
       if (imageFile) form.append('image', imageFile);
@@ -546,6 +781,10 @@
         if (!response.ok) throw new Error(result.error || 'Could not save product metadata.');
         selected = result.product;
         products = products.map((product) => product.id === selected.id ? selected : product);
+        // New tag names are created server-side, so refresh the shared tag list for the picker.
+        fetch('/api/admin/tags')
+          .then(async (response) => { if (response.ok) tagsList = (await response.json()).tags; })
+          .catch(() => {});
         editing = false;
         saveNotice = 'Changes saved to library';
         setTimeout(() => saveNotice = '', 2600);
@@ -720,21 +959,21 @@
     <a class="brand" href="#top" onclick={() => selected = null}><span class="brand-mark">s</span><span class="brand-wordmark"><span>soundvault<span class="brand-dot">.</span></span><small>v{packageInfo.version}</small></span></a>
     <div class="workspace"><div class="workspace-avatar">S</div><div><strong>Studio library</strong><small>Personal collection</small></div><span class="chevron">⌄</span></div>
     <div class="nav-label">LIBRARY</div>
-    <nav><button class:active={!vendorMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
+    <nav><button class:active={!vendorMode && !tagsMode && !selectedVendor && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button><button class:active={tagsMode} class="nav-item" onclick={openTagsBrowser}><span class="nav-icon">⌗</span><span>Tags</span><span class="nav-count">{tagFacets.length}</span></button>{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
     <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button class="profile" class:active={adminMode} title={role === 'admin' ? 'Open the admin panel' : undefined} onclick={() => role === 'admin' && openAdmin('currency')}><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
   </aside>
   <main id="top" class="main">
     <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : active}</strong></div><div class="top-actions"><button class="icon-btn" aria-label="Help">?</button><button class="icon-btn theme-btn" aria-label="Theme">◐</button><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
     {#if selected}
-      <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1><p class="detail-maker"><button class="text-vendor-link" onclick={() => filterVendor(selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span><span>Version {selected.version}</span>{#if selected.testedInstall}<span class="approved-badge" title="Tested successful install">✓ Approved</span>{/if}</div><p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{selected.maker}</strong></div><div><small>SOFTWARE DATE</small><strong>{selected.date}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{selected.releaseGroup || 'Not set'}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div><p class="version-check-line">{selected.versionCheckedOn ? `Last version date check ${formatUkDate(selected.versionCheckedOn)}` : 'Version date not yet checked'}</p>{#if selected.files?.length}<div class="detail-divider"></div><div class="section-title">Files in this product</div><ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><small>{formatFileSize(file.sizeBytes)}</small></li>{/each}</ul>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation"><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p>{#if selected.supportFiles?.length}<div class="support-buttons">{#each selected.supportFiles as file (file.id)}<a class="support-btn" href={file.url} download={file.name}>⤓ {file.name}</a>{/each}</div>{/if}</details></div></div></section>
-      {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><label class="form-field">Software date / version<input bind:value={editDraft.date} placeholder="e.g. 2026 or 2.4.1"/></label><label class="form-field">Version date checked <span class="field-hint">UK format · today or within the last month when first added or changed</span><input type="date" bind:value={editDraft.versionCheckedOn} oninput={() => versionDateError = ''}/>{#if versionDateError}<span class="field-error">{versionDateError}</span>{/if}</label><label class="form-field checkbox-field"><input type="checkbox" bind:checked={editDraft.testedInstall}/> Tested successful install</label><label class="form-field">Current value (£GBP)<span class="value-input-row"><input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/>{#if role === 'admin'}<button type="button" class="eur-convert-btn" onclick={convertEurToGbp} disabled={!eurConvertible} title="Treat the entered amount as euros and convert it to whole pounds">€</button>{/if}</span></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><div class="form-field full">Install instructions files <span class="field-hint">PDF or TXT · 10 MB max each · named after the product automatically</span><input type="file" accept=".pdf,.txt,application/pdf,text/plain" disabled={supportUploading} onchange={uploadSupportFile}/>{#if selected.supportFiles?.length}<ul class="support-file-list">{#each selected.supportFiles as file (file.id)}<li><span>{file.name}</span><button type="button" onclick={() => removeSupportFile(file)}>Remove</button></li>{/each}</ul>{/if}{#if supportMessage}<span class="field-hint">{supportMessage}</span>{/if}</div><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
+      <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1><p class="detail-maker"><button class="text-vendor-link" onclick={() => filterVendor(selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span><span>Version {selected.version}</span>{#if selected.testedInstall}<span class="approved-badge" title="Tested successful install">✓ Approved</span>{/if}</div>{#if selected.tags?.length}<div class="detail-tag-badges">{#each selected.tags as tag (tag.name)}<button type="button" class="tag-badge detail-tag-badge" title={`Browse everything tagged ${tag.name}`} onclick={() => browseTag(tag.name)}>{tag.name}</button>{/each}</div>{/if}<p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{selected.maker}</strong></div><div><small>SOFTWARE DATE</small><strong>{selected.date}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{selected.releaseGroup || 'Not set'}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div><p class="version-check-line">{selected.versionCheckedOn ? `Last version date check ${formatUkDate(selected.versionCheckedOn)}` : 'Version date not yet checked'}</p>{#if selected.files?.length}<div class="detail-divider"></div><div class="section-title">Files in this product</div><ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><small>{formatFileSize(file.sizeBytes)}</small></li>{/each}</ul>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation"><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p>{#if selected.supportFiles?.length}<div class="support-buttons">{#each selected.supportFiles as file (file.id)}<a class="support-btn" href={file.url} download={file.name}>⤓ {file.name}</a>{/each}</div>{/if}</details></div></div></section>
+      {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><div class="form-field full tag-field">Tags <span class="field-hint">Search and press Enter to add · at most 20 · new tags are saved to the tag list</span>{#if editDraft.tags?.length}<div class="tag-chip-row">{#each editDraft.tags as tag (tag.name)}<span class="tag-chip editable">{tag.name}{#if !tag.id}<small title="New tag — added to the tag list when you save">new</small>{/if}<button type="button" aria-label={`Remove ${tag.name}`} onclick={() => removeDraftTag(tag)}>×</button></span>{/each}</div>{/if}<div class="tag-input-row"><input bind:value={tagQuery} list="tag-options" placeholder="Start typing a tag…" oninput={() => tagMessage = ''} onkeydown={handleTagKeydown}/><datalist id="tag-options">{#each tagSuggestions as tag (tag.name)}<option value={tag.name}></option>{/each}</datalist>{#if tagQueryIsNew}<button type="button" class="tag-add-new" disabled={tagBusy} onclick={addNewTagFromQuery}>{tagBusy ? 'Adding…' : `+ Add “${tagQueryClean}”`}</button>{:else if tagQueryMatch}<button type="button" class="tag-add-new" onclick={() => addDraftTag(tagQueryMatch.name)}>+ Add “{tagQueryMatch.name}”</button>{/if}</div>{#if tagMessage}<span class="field-hint field-error">{tagMessage}</span>{/if}</div><label class="form-field">Software date / version<input bind:value={editDraft.date} placeholder="e.g. 2026 or 2.4.1"/></label><label class="form-field">Version date checked <span class="field-hint">UK format · today or within the last month when first added or changed</span><input type="date" bind:value={editDraft.versionCheckedOn} oninput={() => versionDateError = ''}/>{#if versionDateError}<span class="field-error">{versionDateError}</span>{/if}</label><label class="form-field checkbox-field"><input type="checkbox" bind:checked={editDraft.testedInstall}/> Tested successful install</label><label class="form-field">Current value (£GBP)<span class="value-input-row"><input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/>{#if role === 'admin'}<button type="button" class="eur-convert-btn" onclick={convertEurToGbp} disabled={!eurConvertible} title="Treat the entered amount as euros and convert it to whole pounds">€</button>{/if}</span></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><div class="form-field full">Install instructions files <span class="field-hint">PDF or TXT · 10 MB max each · named after the product automatically</span><input type="file" accept=".pdf,.txt,application/pdf,text/plain" disabled={supportUploading} onchange={uploadSupportFile}/>{#if selected.supportFiles?.length}<ul class="support-file-list">{#each selected.supportFiles as file (file.id)}<li><span>{file.name}</span><button type="button" onclick={() => removeSupportFile(file)}>Remove</button></li>{/each}</ul>{/if}{#if supportMessage}<span class="field-hint">{supportMessage}</span>{/if}</div><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
     {:else if unmatchedMode}
       <section class="page-heading"><div><div class="eyebrow">ADMIN REVIEW</div><h1>Unmatched metadata</h1><p class="subheading">Metadata from moved or removed products stays here until you choose where it belongs.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{unmatched.length}</span><span>records<br/>to review</span></div></div></section>
       {#if unmatchedMessage}<p class="review-message" role="status">{unmatchedMessage}</p>{/if}
       {#if unmatched.length}<div class="unmatched-list">{#each unmatched as item (item.id)}<article class="unmatched-card"><div class="unmatched-record"><div class="eyebrow">UNMATCHED METADATA</div><h2>{item.name}</h2><p class="unmatched-path">{item.relativePath}</p>{#if item.developer}<p><strong>Developer</strong> · {item.developer}</p>{/if}{#if item.description}<p>{item.description}</p>{/if}<small>{item.files.length} files · {item.size} archive data{item.hasImage ? ' · image attached' : ''}</small></div><div class="unmatched-action"><label for={`target-${item.id}`}>Reassign metadata to</label><select id={`target-${item.id}`} value={reassignTargets[item.id] || ''} onchange={(event) => reassignTargets = { ...reassignTargets, [item.id]: event.currentTarget.value }}><option value="">Choose active product</option>{#each activeProducts as target}<option value={target.id}>{target.name} — {target.relativePath}</option>{/each}</select><button class="save-btn" disabled={!reassignTargets[item.id]} onclick={() => reassignProduct(item)}>Reassign metadata</button></div></article>{/each}</div>{:else if !unmatchedMessage}<div class="empty-state"><div>✓</div><h3>No unmatched metadata</h3><p>When a product path changes, saved notes will be kept here for review.</p></div>{/if}
     {:else if adminMode}
-      <section class="page-heading"><div><div class="eyebrow">ADMINISTRATION</div><h1>Admin</h1><p class="subheading">Currency, release groups, and backups for this library.</p></div></section>
-      <nav class="admin-tabs" aria-label="Admin sections"><button class:active={adminSection === 'currency'} onclick={() => openAdmin('currency')}>Currency rate</button><button class:active={adminSection === 'release-groups'} onclick={() => openAdmin('release-groups')}>Release groups</button><button class:active={adminSection === 'backups'} onclick={() => openAdmin('backups')}>Backups</button></nav>
+      <section class="page-heading"><div><div class="eyebrow">ADMINISTRATION</div><h1>Admin</h1><p class="subheading">Currency, release groups, tags, and backups for this library.</p></div></section>
+      <nav class="admin-tabs" aria-label="Admin sections"><button class:active={adminSection === 'currency'} onclick={() => openAdmin('currency')}>Currency rate</button><button class:active={adminSection === 'release-groups'} onclick={() => openAdmin('release-groups')}>Release groups</button><button class:active={adminSection === 'tags'} onclick={() => openAdmin('tags')}>Tags</button><button class:active={adminSection === 'backups'} onclick={() => openAdmin('backups')}>Backups</button></nav>
       {#if adminSection === 'currency'}
         {#if currencyMessage}<p class="review-message" role="status">{currencyMessage}</p>{/if}
         <form class="developer-form" onsubmit={(event) => { event.preventDefault(); saveEurToGbpRate(); }}><div><label for="eur-gbp-rate">EUR → GBP rate</label><input id="eur-gbp-rate" type="number" min="0" step="0.0001" bind:value={eurToGbpRate} placeholder="e.g. 0.85"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">Save rate</button></div></form>
@@ -743,6 +982,11 @@
       {#if releaseGroupMessage}<p class="review-message" role="status">{releaseGroupMessage}</p>{/if}
       <form class="release-group-form" onsubmit={saveReleaseGroup}><div><label for="release-group-name">Release group name</label><input id="release-group-name" bind:value={releaseGroupDraft.name} required maxlength="160" placeholder="e.g. Komplete 15"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">{releaseGroupDraft.id ? 'Save release group' : 'Add release group'}</button>{#if releaseGroupDraft.id}<button type="button" class="cancel-btn" onclick={() => releaseGroupDraft = { id: '', name: '' }}>Cancel</button>{/if}</div></form>
       {#if releaseGroups.length}<div class="developer-list">{#each releaseGroups as releaseGroup (releaseGroup.id)}<article class="developer-row"><div><strong>{releaseGroup.name}</strong><small>{releaseGroup.productCount} active {releaseGroup.productCount === 1 ? 'product' : 'products'}</small></div><div class="developer-actions"><button class="cancel-btn" onclick={() => editReleaseGroup(releaseGroup)}>Edit</button><button class="cancel-btn danger-btn" onclick={() => deleteReleaseGroupRecord(releaseGroup)}>Remove</button></div></article>{/each}</div>{:else if !releaseGroupMessage}<div class="empty-state"><div>▤</div><h3>No release groups yet</h3><p>Release group names are created when you save product metadata.</p></div>{/if}
+      {:else if adminSection === 'tags'}
+      {#if tagAdminMessage}<p class="review-message" role="status">{tagAdminMessage}</p>{/if}
+      <form class="release-group-form" onsubmit={saveTagRecord}><div><label for="tag-name">Tag name</label><input id="tag-name" bind:value={tagDraft.name} required maxlength="40" placeholder="e.g. Reverb"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">{tagDraft.id ? 'Save tag' : 'Add tag'}</button>{#if tagDraft.id}<button type="button" class="cancel-btn" onclick={() => tagDraft = { id: '', name: '' }}>Cancel</button>{/if}</div></form>
+      <p class="review-message">Renaming a tag updates every product that uses it. Removing a tag takes it off every product, but the product records themselves are kept.</p>
+      {#if tagsList.length}<div class="developer-list">{#each tagsList as tag (tag.id)}<article class="developer-row"><div><strong>{tag.name}</strong><small>{tag.productCount} active {tag.productCount === 1 ? 'product' : 'products'}</small></div><div class="developer-actions"><button class="cancel-btn" onclick={() => editTagRecord(tag)}>Edit</button><button class="cancel-btn danger-btn" onclick={() => deleteTagRecord(tag)}>Remove</button></div></article>{/each}</div>{:else if !tagAdminMessage}<div class="empty-state"><div>⌗</div><h3>No tags yet</h3><p>Add tags here, or from the product editor.</p></div>{/if}
       {:else if adminSection === 'backups'}
         {#if backupMessage}<p class="review-message" role="status">{backupMessage}</p>{/if}
         <div class="backup-panel">
@@ -764,17 +1008,28 @@
       {#if developerMessage}<p class="review-message" role="status">{developerMessage}</p>{/if}
       <form class="developer-form" onsubmit={saveDeveloper}><div><label for="developer-name">Developer name</label><input id="developer-name" bind:value={developerDraft.name} required maxlength="160"/></div><div><label for="developer-website">Developer website</label><input id="developer-website" type="url" bind:value={developerDraft.website} placeholder="https://example.com"/></div><div class="developer-form-actions"><button class="save-btn" type="submit">{developerDraft.id ? 'Save developer' : 'Add developer'}</button>{#if developerDraft.id}<button type="button" class="cancel-btn" onclick={cancelDeveloperEdit}>Cancel</button>{/if}</div></form>
       {#if developers.length}<div class="developer-list">{#each developers as developer (developer.id)}<article class="developer-row"><div><strong>{developer.name}</strong><a href={developer.website || undefined} target="_blank" rel="noreferrer">{developer.website || 'No website'}</a><small>{developer.productCount} active {developer.productCount === 1 ? 'product' : 'products'}</small></div><div class="developer-actions"><button class="cancel-btn" onclick={() => editDeveloper(developer)}>Edit</button><button class="cancel-btn danger-btn" onclick={() => deleteDeveloperRecord(developer)}>Remove</button></div></article>{/each}</div>{:else}<div class="empty-state"><div>♙</div><h3>No developer records yet</h3><p>Developer records are created when you save product metadata.</p></div>{/if}
+    {:else if tagsMode}
+      <section class="page-heading"><div><div class="eyebrow">BROWSE BY TAG</div><h1>Tags</h1><p class="subheading">Pick tags to narrow the library. Each extra tag stacks, drilling down to the products that carry all of them. Use the search box to find a tag by name.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{tagFacets.length}</span><span>tags<br/>in your library</span></div></div></section>
+      <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search tags or products..."/><kbd>⌘ K</kbd></label>{#if tagFilters.length || query}<div class="toolbar-right"><button class="filter-btn" onclick={() => { tagFilters = []; query = ''; }}>Clear filters</button></div>{/if}</div>
+      {#if tagFilters.length}<div class="tag-filter-row tag-active-row" aria-label="Active tag filters"><span class="tag-filter-label">Filtered by</span>{#each tagFilters as name (name)}<button type="button" class="tag-chip active" title={`Remove the ${name} filter`} onclick={() => toggleTagFilter(name)}>{name} ×</button>{/each}<button type="button" class="tag-chip tag-chip-clear" onclick={clearTagFilters}>Clear all</button></div>{/if}
+      {#if visibleTagFacets.length}<div class="tag-directory" aria-label="All tags">{#each visibleTagFacets as facet (facet.name)}<button type="button" class="tag-tile" class:active={tagFilters.includes(facet.name)} title={tagFilters.includes(facet.name) ? `Remove the ${facet.name} filter` : `Add ${facet.name} to the filter`} onclick={() => toggleTagFilter(facet.name)}><strong>{facet.name}</strong><small>{facet.count} {facet.count === 1 ? 'product' : 'products'}</small></button>{/each}</div>{:else}<div class="empty-state"><div>⌗</div><h3>No tags match that search</h3><p>Shorten the search, or clear it to see every tag.</p></div>{/if}
+      {#if tagFilters.length}
+        <div class="results-line"><span><strong>{tagResults.length} products</strong> tagged {tagFilters.join(' + ')}</span></div>
+        {#if tagResults.length}<div class="product-grid" aria-label="Products matching the selected tags">{#each tagResults as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-tags">{#each (product.tags || []).slice(0, 3) as tag (tag.name)}<span class="tag-badge" class:active={tagFilters.includes(tag.name)} role="button" tabindex="0" title={tagFilters.includes(tag.name) ? `Remove the ${tag.name} filter` : `Filter by ${tag.name}`} onclick={(event) => { event.stopPropagation(); toggleTagFilter(tag.name); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); toggleTagFilter(tag.name); } }}>{tag.name}</span>{/each}</div><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>{:else}<div class="empty-state"><div>⌕</div><h3>No product carries every selected tag</h3><p>Remove a tag above to widen the results.</p></div>{/if}
+      {:else}
+        <p class="tag-hint">Select a tag to see its products. Add another tag to narrow them down.</p>
+      {/if}
     {:else if vendorMode}
       <section class="page-heading"><div><div class="eyebrow">BROWSE YOUR COLLECTION</div><h1>By developer</h1><p class="subheading">Explore products grouped by the people who make them.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{vendors.length}</span><span>developers<br/>in your library</span></div></div></section>
       <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search developers or products..."/><kbd>⌘ K</kbd></label><div class="toolbar-right"><button class="filter-btn" onclick={() => {vendorMode=false; selectedVendor='';}}>▦ <span>All products</span></button></div></div>
-      <div class="vendor-sections">{#each vendorProducts as vendor}<section class="vendor-section"><div class="vendor-heading"><div><h2><button onclick={() => filterVendor(vendor.name)}>{vendor.name} <span>↗</span></button></h2><p>{vendor.products.length} {vendor.products.length === 1 ? 'product' : 'products'}</p>{#if vendor.website}<a class="vendor-website-link" href={vendor.website} target="_blank" rel="noopener noreferrer">Vendor website ↗</a>{/if}</div><button class="vendor-view-all" onclick={() => filterVendor(vendor.name)}>View all products →</button></div><div class="product-grid">{#each vendor.products as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div></section>{/each}</div>
+      {#if querySuggestTags.length}<div class="tag-filter-row tag-suggest-row" aria-label="Tags matching your search"><span class="tag-filter-label">Matching tags</span>{#each querySuggestTags as facet (facet.name)}<button type="button" class="tag-chip" onclick={() => toggleTagFilter(facet.name)}>{facet.name} <small>{facet.count}</small></button>{/each}</div>{/if}{#if tagFilters.length}<div class="tag-filter-row tag-active-row" aria-label="Active tag filters"><span class="tag-filter-label">Filtered by</span>{#each tagFilters as name (name)}<button type="button" class="tag-chip active" title={`Remove the ${name} filter`} onclick={() => toggleTagFilter(name)}>{name} ×</button>{/each}<button type="button" class="tag-chip tag-chip-clear" onclick={clearTagFilters}>Clear all</button></div>{/if}<div class="vendor-sections">{#each vendorProducts as vendor}<section class="vendor-section"><div class="vendor-heading"><div><h2><button onclick={() => filterVendor(vendor.name)}>{vendor.name} <span>↗</span></button></h2><p>{vendor.products.length} {vendor.products.length === 1 ? 'product' : 'products'}</p>{#if vendor.website}<a class="vendor-website-link" href={vendor.website} target="_blank" rel="noopener noreferrer">Vendor website ↗</a>{/if}</div><button class="vendor-view-all" onclick={() => filterVendor(vendor.name)}>View all products →</button></div><div class="product-grid">{#each vendor.products as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-tags">{#each (product.tags || []).slice(0, 3) as tag (tag.name)}<span class="tag-badge" class:active={tagFilters.includes(tag.name)} role="button" tabindex="0" title={tagFilters.includes(tag.name) ? `Remove the ${tag.name} filter` : `Filter by ${tag.name}`} onclick={(event) => { event.stopPropagation(); toggleTagFilter(tag.name); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); toggleTagFilter(tag.name); } }}>{tag.name}</span>{/each}</div><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div></section>{/each}</div>
     {:else}
       <section class="page-heading"><div><div class="eyebrow">YOUR SOUND, IN ONE PLACE</div><h1>{selectedVendor || (active === 'All library' ? 'Your library' : activeGroupPath.at(-1) || active)}</h1><p class="subheading">{selectedVendor ? `Products by ${selectedVendor}.` : active === 'All library' ? 'Everything you need to make something great.' : `Browse ${[active, ...activeGroupPath].join(' / ')} and drill into its folders.`}</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{products.length}</span><span>products<br/>in your library</span></div></div></section>
       {#if active !== 'All library' && activeGroupPath.length}<div class="folder-head-row"><nav class="folder-breadcrumbs" aria-label="Library folder path"><button onclick={() => setLibraryFolderDepth(0)}>{active}</button>{#each activeGroupPath as segment, index}<span>/</span><button onclick={() => setLibraryFolderDepth(index + 1)}>{segment}</button>{/each}</nav>{#if role === 'admin'}<button type="button" class="folder-image-btn" title="Set the branded image shown on this folder's card" onclick={openFolderImageModal}>✎ Folder image</button>{/if}</div>{/if}
       <div class="toolbar"><label class="search"><span class="search-icon">⌕</span><input bind:value={query} placeholder="Search products, developers..."/><kbd>⌘ K</kbd></label><div class="toolbar-right"><button class="filter-btn"><span>☷</span> Filters <i></i></button><span class="view-separator"></span><div class="view-switch"><button class:chosen={view==='grid'} aria-label="Grid view" onclick={() => view='grid'}>▦</button><button class:chosen={view==='list'} aria-label="List view" onclick={() => view='list'}>☰</button></div></div></div>
-      <div class="results-line"><span><strong>{shown.length} products</strong>{active !== 'All library' ? ` in ${active}` : ''}</span><button class="sort-btn">Recently added <span>⌄</span></button></div>
-      {#if view === 'grid'}<div class="product-grid" aria-label="Folders and products">{#each visibleFolders as folder (folder.path)}<button class="product-card folder-product-card" onclick={() => openLibraryFolder(folder.name)}><div class="product-art folder-art">{#if folder.cover}<img class="folder-cover" src={folder.cover} alt=""/>{:else if folder.images.length === 1}<img class="folder-cover" src={folder.images[0]} alt=""/>{:else if folder.images.length > 1}<div class="folder-mosaic" style:grid-template-rows={folder.images.length > 2 ? '1fr 1fr' : '1fr'}>{#each folder.images as image}<img src={image} alt=""/>{/each}</div>{:else}<div class="art-grain"></div><span class="card-glyph">▰</span>{/if}<div class="art-scrim"></div><span class="art-label">Folder</span></div><div class="card-content"><div class="card-category">{[active, ...activeGroupPath].join(' / ')} <span>·</span> Folder</div><div class="card-name">{folder.name}</div><span class="card-maker">{folder.count} {folder.count === 1 ? 'product' : 'products'}</span><div class="card-footer"><span>Open folder</span><span class="card-arrow">↗</span></div></div></button>{/each}{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
-      {:else}<div class="list-wrap"><div class="list-head"><span>PRODUCT</span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each visibleFolders as folder (folder.path)}<button class="list-row folder-list-row" onclick={() => openLibraryFolder(folder.name)}><span class="list-product"><i class="list-art folder-list-art">{#if folder.cover}<img class="list-folder-cover" src={folder.cover} alt=""/>{:else}▰{/if}</i><span><strong>{folder.name}</strong><small>Folder · {folder.count} {folder.count === 1 ? 'product' : 'products'}</small></span></span><span>{[active, ...activeGroupPath].join(' / ')}</span><span>—</span><span>—</span></button>{/each}{#each shown as product (product.id)}<button class="list-row" onclick={() => selected = product}><span class="list-product"><i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></button>{/each}</div>{/if}
+      {#if querySuggestTags.length}<div class="tag-filter-row tag-suggest-row" aria-label="Tags matching your search"><span class="tag-filter-label">Matching tags</span>{#each querySuggestTags as facet (facet.name)}<button type="button" class="tag-chip" onclick={() => toggleTagFilter(facet.name)}>{facet.name} <small>{facet.count}</small></button>{/each}</div>{/if}{#if tagFilters.length}<div class="tag-filter-row tag-active-row" aria-label="Active tag filters"><span class="tag-filter-label">Filtered by</span>{#each tagFilters as name (name)}<button type="button" class="tag-chip active" title={`Remove the ${name} filter`} onclick={() => toggleTagFilter(name)}>{name} ×</button>{/each}<button type="button" class="tag-chip tag-chip-clear" onclick={clearTagFilters}>Clear all</button></div>{/if}<div class="results-line"><span><strong>{shown.length} products</strong>{active !== 'All library' ? ` in ${active}` : ''}</span><button class="sort-btn">Recently added <span>⌄</span></button></div>
+      {#if view === 'grid'}<div class="product-grid" aria-label="Folders and products">{#each visibleFolders as folder (folder.path)}<button class="product-card folder-product-card" onclick={() => openLibraryFolder(folder.name)}><div class="product-art folder-art">{#if folder.cover}<img class="folder-cover" src={folder.cover} alt=""/>{:else if folder.images.length === 1}<img class="folder-cover" src={folder.images[0]} alt=""/>{:else if folder.images.length > 1}<div class="folder-mosaic" style:grid-template-rows={folder.images.length > 2 ? '1fr 1fr' : '1fr'}>{#each folder.images as image}<img src={image} alt=""/>{/each}</div>{:else}<div class="art-grain"></div><span class="card-glyph">▰</span>{/if}<div class="art-scrim"></div><span class="art-label">Folder</span></div><div class="card-content"><div class="card-category">{[active, ...activeGroupPath].join(' / ')} <span>·</span> Folder</div><div class="card-name">{folder.name}</div><span class="card-maker">{folder.count} {folder.count === 1 ? 'product' : 'products'}</span><div class="card-footer"><span>Open folder</span><span class="card-arrow">↗</span></div></div></button>{/each}{#each shown as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span><span class="card-bookmark">☆</span></div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-tags">{#each (product.tags || []).slice(0, 3) as tag (tag.name)}<span class="tag-badge" class:active={tagFilters.includes(tag.name)} role="button" tabindex="0" title={tagFilters.includes(tag.name) ? `Remove the ${tag.name} filter` : `Filter by ${tag.name}`} onclick={(event) => { event.stopPropagation(); toggleTagFilter(tag.name); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); toggleTagFilter(tag.name); } }}>{tag.name}</span>{/each}</div><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>
+      {:else}<div class="list-wrap"><div class="list-head"><span>PRODUCT</span><span>CATEGORY</span><span>DEVELOPER</span><span>ARCHIVE SIZE</span></div>{#each visibleFolders as folder (folder.path)}<button class="list-row folder-list-row" onclick={() => openLibraryFolder(folder.name)}><span class="list-product"><i class="list-art folder-list-art">{#if folder.cover}<img class="list-folder-cover" src={folder.cover} alt=""/>{:else}▰{/if}</i><span><strong>{folder.name}</strong><small>Folder · {folder.count} {folder.count === 1 ? 'product' : 'products'}</small></span></span><span>{[active, ...activeGroupPath].join(' / ')}</span><span>—</span><span>—</span></button>{/each}{#each shown as product (product.id)}<button class="list-row" onclick={() => selected = product}><span class="list-product"><i class="list-art {product.color}">{product.art}</i><span><strong>{product.name}</strong><small>{product.kind}{#if product.tags?.length} · {product.tags.map((tag) => tag.name).join(', ')}{/if}</small></span></span><span>{product.category}</span><span class="table-vendor" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><span>{product.size}</span></button>{/each}</div>{/if}
       {#if shown.length === 0 && visibleFolders.length === 0}<div class="empty-state"><div>⌕</div><h3>No products found</h3><p>Try a different search or category.</p></div>{/if}
       <footer class="page-footer"><span>Showing {totalInView} of {products.length} products</span><span>{scanStatus.configured ? 'Files indexed from mounted library' : catalog.demoMode ? 'Illustrative sample inventory' : 'No mounted library configured'} <i class="sync-dot"></i></span></footer>
     {/if}

@@ -43,6 +43,35 @@ function readIsoDate(value, field) {
   return value;
 }
 
+export const MAX_TAG_NAME_LENGTH = 40;
+export const MAX_TAGS_PER_PRODUCT = 20;
+
+export function normalizeTagName(value, field = 'Tag') {
+  if (typeof value !== 'string') throw new MetadataValidationError(`${field} must be text.`);
+  const name = value.trim().replace(/\s+/g, ' ');
+  if (!name) throw new MetadataValidationError(`${field} is required.`);
+  if (name.length > MAX_TAG_NAME_LENGTH) throw new MetadataValidationError(`${field} is too long.`);
+  return name;
+}
+
+export function normalizeTagNames(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new MetadataValidationError('Tags must be a list of tag names.');
+  if (value.length > MAX_TAGS_PER_PRODUCT) {
+    throw new MetadataValidationError(`A product can have at most ${MAX_TAGS_PER_PRODUCT} tags.`);
+  }
+  const seen = new Set();
+  const names = [];
+  for (const entry of value) {
+    const name = normalizeTagName(entry);
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+}
+
 export function normalizeProductMetadata(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new MetadataValidationError('Product metadata must be an object.');
@@ -85,6 +114,7 @@ export function normalizeProductMetadata(input) {
     developerWebsite: validateWebUrl(input.developerWebsite ?? input.website, 'Developer website'),
     productWebsite: validateWebUrl(input.productWebsite, 'Product website'),
     relatedUrls: links.map((url, index) => validateWebUrl(url, `Related URL ${index + 1}`)),
+    tags: Object.hasOwn(input, 'tags') ? normalizeTagNames(input.tags) : undefined,
     imageAction
   };
 }

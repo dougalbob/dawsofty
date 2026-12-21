@@ -1,6 +1,13 @@
 import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+
+export const DEFAULT_TAGS = [
+  'Guitar', 'Bass', 'Drums', 'Drum Library', 'Piano', 'Synth', 'E.Piano', 'Organs',
+  'Orchestral', 'Strings', 'DAW', 'Audio editor', 'Utility', 'Vocal', 'EQ', 'Compressor',
+  'Plugin bundle', 'Reverb', 'Delay', 'Modulation', 'Samples', 'Kontakt'
+];
 
 const schema = `
   PRAGMA foreign_keys = ON;
@@ -82,6 +89,21 @@ const schema = `
     UNIQUE (product_id, sequence)
   );
 
+  CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS product_tags (
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (product_id, tag_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS product_tags_tag_idx ON product_tags(tag_id);
+
   CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL
@@ -126,6 +148,16 @@ export function openDatabase(filename) {
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (5, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (6, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (7, ?)').run(new Date().toISOString());
+  const tagsMigration = db.prepare('SELECT version FROM schema_migrations WHERE version = 8').get();
+  if (!tagsMigration) {
+    const now = new Date().toISOString();
+    const insertTag = db.prepare('INSERT OR IGNORE INTO tags (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
+    const seedTags = db.transaction(() => {
+      for (const name of DEFAULT_TAGS) insertTag.run(randomUUID(), name, now, now);
+      db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (8, ?)').run(now);
+    });
+    seedTags();
+  }
   return db;
 }
 

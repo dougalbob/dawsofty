@@ -12,10 +12,23 @@ export function listUnmatchedMetadata(db) {
         products.developer_id IS NOT NULL OR products.developer_name <> '' OR
         products.developer_website <> '' OR products.product_website <> '' OR products.release_group_id IS NOT NULL OR
         products.release_group_name <> '' OR products.current_value_gbp IS NOT NULL OR
-        products.image_path <> '' OR products.related_urls_json <> '[]'
+        products.image_path <> '' OR products.related_urls_json <> '[]' OR
+        EXISTS (SELECT 1 FROM product_tags WHERE product_tags.product_id = products.id)
       )
     ORDER BY products.name COLLATE NOCASE, products.relative_path COLLATE NOCASE
   `).all();
+
+  const tagRows = db.prepare(`
+    SELECT product_tags.product_id, tags.id, tags.name
+    FROM product_tags
+    JOIN tags ON tags.id = product_tags.tag_id
+    ORDER BY tags.name COLLATE NOCASE
+  `).all();
+  const tagsByProduct = new Map();
+  for (const tag of tagRows) {
+    if (!tagsByProduct.has(tag.product_id)) tagsByProduct.set(tag.product_id, []);
+    tagsByProduct.get(tag.product_id).push({ id: tag.id, name: tag.name });
+  }
 
   return rows.map((row) => ({
     id: row.id,
@@ -34,6 +47,7 @@ export function listUnmatchedMetadata(db) {
     releaseGroup: row.release_group_name,
     currentValueGbp: row.current_value_gbp,
     relatedUrls: JSON.parse(row.related_urls_json),
+    tags: tagsByProduct.get(row.id) || [],
     hasImage: Boolean(row.image_path),
     updatedAt: row.updated_at
   }));
@@ -61,12 +75,13 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
   if (!target) throw new ReassignmentError('Active product not found.', 404);
 
   const targetSupportCount = db.prepare('SELECT COUNT(*) AS n FROM product_support_files WHERE product_id = ?').get(activeProductId).n;
+  const targetTagCount = db.prepare('SELECT COUNT(*) AS n FROM product_tags WHERE product_id = ?').get(activeProductId).n;
   const targetHasMetadata = Boolean(
     target.description || target.instructions || target.software_date || target.developer_id ||
       target.developer_name || target.developer_website || target.product_website || target.release_group_id ||
       target.release_group_name || target.current_value_gbp !== null || target.image_path ||
       target.tested_install || target.version_checked_on ||
-      targetSupportCount > 0 ||
+      targetSupportCount > 0 || targetTagCount > 0 ||
       (target.related_urls_json && target.related_urls_json !== '[]')
   );
   if (targetHasMetadata) {
@@ -100,6 +115,7 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
       activeProductId
     );
     db.prepare('UPDATE product_support_files SET product_id = ? WHERE product_id = ?').run(activeProductId, unmatchedId);
+    db.prepare('UPDATE product_tags SET product_id = ? WHERE product_id = ?').run(activeProductId, unmatchedId);
     db.prepare('UPDATE products SET metadata_reassigned_to = ?, updated_at = ? WHERE id = ?')
       .run(activeProductId, now, unmatchedId);
   });

@@ -39,6 +39,18 @@ export function listProducts(db = getDatabase()) {
     supportByProduct.get(support.product_id).push(support);
   }
 
+  const tagRows = db.prepare(`
+    SELECT product_tags.product_id, tags.id, tags.name
+    FROM product_tags
+    JOIN tags ON tags.id = product_tags.tag_id
+    ORDER BY tags.name COLLATE NOCASE
+  `).all();
+  const tagsByProduct = new Map();
+  for (const tag of tagRows) {
+    if (!tagsByProduct.has(tag.product_id)) tagsByProduct.set(tag.product_id, []);
+    tagsByProduct.get(tag.product_id).push({ id: tag.id, name: tag.name });
+  }
+
   const palette = ['violet', 'rust', 'blue', 'gold', 'teal', 'green', 'pink', 'cyan', 'orange', 'red', 'purple', 'slate'];
   return rows.map((row, index) => {
     const categoryPath = JSON.parse(row.category_path_json);
@@ -68,6 +80,7 @@ export function listProducts(db = getDatabase()) {
         url: `/api/products/${encodeURIComponent(row.id)}/support/${encodeURIComponent(support.id)}`
       })),
       kind: files.some((file) => /\.(?:rar|zip|r\d{2,}|z\d{2,})$/i.test(file.name)) ? 'Archive' : 'Library file',
+      tags: tagsByProduct.get(row.id) || [],
       color: palette[index % palette.length],
       art: '♫',
       description: row.description,
