@@ -109,3 +109,6 @@
   .sidebar.mobile-open .sidebar-toggle-label{display:inline}
 }
 @media(prefers-reduced-motion:reduce){.sidebar,.sidebar-toggle{transition:none}}
+
+/* Search affordances and clickable list sort headers. */
+.search input{min-width:0}.search-clear{flex:none;width:25px;height:25px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:#929296;font-size:18px;line-height:1}.search-clear:hover{background:#ffffff12;color:#f1f0ef}.search-clear:focus-visible,.sort-header:focus-visible{outline:1px solid var(--accent);outline-offset:2px}.sort-header{display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;white-space:nowrap}.sort-header:hover{color:#e1ecc6}.sort-indicator{color:#66676c;font-size:11px;line-height:1}.sort-header.sort-active .sort-indicator{color:var(--accent)}
