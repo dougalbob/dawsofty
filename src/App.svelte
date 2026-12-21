@@ -133,6 +133,45 @@
   let folderImagePreview = '';
   let folderImageBusy = false;
   let folderImageMessage = '';
+  let sidebarCollapsed = false;
+  let mobileSidebarOpen = false;
+  let mobileViewport = false;
+
+  onMount(() => {
+    const media = window.matchMedia('(max-width: 620px)');
+    const syncViewport = () => {
+      mobileViewport = media.matches;
+      if (!mobileViewport) mobileSidebarOpen = false;
+    };
+    let touchStart = null;
+    const handleTouchStart = (event) => {
+      if (!media.matches || !event.touches.length) return;
+      const touch = event.touches[0];
+      const startsInNavigation = mobileSidebarOpen ? touch.clientX <= 320 : touch.clientX <= 64;
+      touchStart = startsInNavigation ? { x: touch.clientX, y: touch.clientY } : null;
+    };
+    const handleTouchEnd = (event) => {
+      if (!media.matches || !touchStart || !event.changedTouches.length) return;
+      const start = touchStart;
+      touchStart = null;
+      const touch = event.changedTouches[0];
+      const deltaX = touch.clientX - start.x;
+      const deltaY = touch.clientY - start.y;
+      if (Math.abs(deltaX) < 56 || Math.abs(deltaY) > 72) return;
+      if (mobileSidebarOpen && deltaX < 0) mobileSidebarOpen = false;
+      else if (!mobileSidebarOpen && deltaX > 0) mobileSidebarOpen = true;
+    };
+
+    syncViewport();
+    media.addEventListener('change', syncViewport);
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    return () => {
+      media.removeEventListener('change', syncViewport);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
+  });
 
   function buildCategories(items) {
     const counts = new Map();
@@ -277,6 +316,39 @@
     return () => clearInterval(timer);
   });
 
+  function toggleSidebar() {
+    if (mobileViewport) {
+      mobileSidebarOpen = !mobileSidebarOpen;
+      return;
+    }
+    sidebarCollapsed = !sidebarCollapsed;
+  }
+
+  function closeNavigationDrawer() {
+    mobileSidebarOpen = false;
+  }
+
+  function resetToLibrary() {
+    clearSelection();
+    selected = null;
+    query = '';
+    tagFilters = [];
+    personalStatusFilter = '';
+    active = 'All library';
+    activeGroupPath = [];
+    selectedVendor = '';
+    vendorMode = false;
+    tagsMode = false;
+    unmatchedMode = false;
+    developerMode = false;
+    adminMode = false;
+    editing = false;
+    folderImageModal = null;
+    folderImageFile = null;
+    folderImagePreview = '';
+    closeNavigationDrawer();
+  }
+
   function scanHeading() {
     if (!scanStatus.configured) return catalog.demoMode ? 'Demo library' : 'Library not configured';
     if (scanStatus.latest?.status === 'running') return 'Scanning library';
@@ -335,6 +407,7 @@
   }
 
   async function openUnmatched() {
+    closeNavigationDrawer();
     clearSelection();
     unmatchedMode = true;
     adminMode = false;
@@ -373,6 +446,7 @@
   }
 
   async function openDeveloperManager() {
+    closeNavigationDrawer();
     clearSelection();
     developerMode = true;
     adminMode = false;
@@ -443,6 +517,7 @@
   }
 
   async function openReleaseGroupManager() {
+    closeNavigationDrawer();
     adminMode = true;
     adminSection = 'release-groups';
     developerMode = false;
@@ -521,6 +596,7 @@
   }
 
   function openTagsBrowser() {
+    closeNavigationDrawer();
     clearSelection();
     personalStatusFilter = '';
     tagsMode = true;
@@ -536,6 +612,7 @@
   }
 
   function browseTag(name) {
+    closeNavigationDrawer();
     clearSelection();
     personalStatusFilter = '';
     addTagFilter(name);
@@ -622,6 +699,7 @@
   }
 
   async function openTagManager() {
+    closeNavigationDrawer();
     adminMode = true;
     adminSection = 'tags';
     tagsMode = false;
@@ -820,12 +898,12 @@
     }
   }
 
-  function showPersonalStatuses(status) { clearSelection(); personalStatusFilter = status; active = 'All library'; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
-  function category(name) { clearSelection(); personalStatusFilter = ''; active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
-  function openLibraryFolder(name) { clearSelection(); activeGroupPath = [...activeGroupPath, name]; selected = null; }
-  function setLibraryFolderDepth(depth) { clearSelection(); activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
-  function openVendors() { clearSelection(); personalStatusFilter = ''; vendorMode = true; tagsMode = false; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
-  function filterVendor(name) { clearSelection(); personalStatusFilter = ''; vendorMode = false; tagsMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function showPersonalStatuses(status) { closeNavigationDrawer(); clearSelection(); personalStatusFilter = status; active = 'All library'; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function category(name) { if (name === 'All library') { resetToLibrary(); return; } closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; active = name; activeGroupPath = []; selected = null; selectedVendor = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function openLibraryFolder(name) { closeNavigationDrawer(); clearSelection(); activeGroupPath = [...activeGroupPath, name]; selected = null; }
+  function setLibraryFolderDepth(depth) { closeNavigationDrawer(); clearSelection(); activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
+  function openVendors() { closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; vendorMode = true; tagsMode = false; selectedVendor = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
+  function filterVendor(name) { closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; vendorMode = false; tagsMode = false; selectedVendor = name; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; }
   async function beginEdit() {
     editDraft = {
       ...selected,
@@ -874,6 +952,7 @@
   }
 
   async function openAdmin(section = 'currency') {
+    closeNavigationDrawer();
     clearSelection();
     adminMode = true;
     adminSection = section;
@@ -1175,13 +1254,36 @@
 </script>
 
 <svelte:head><title>Soundvault — Audio Library</title><meta name="description" content="Your audio production library, beautifully organized." /></svelte:head>
-<div class="app-shell">
-  <aside class="sidebar">
-    <a class="brand" href="#top" onclick={() => selected = null}><span class="brand-mark">s</span><span class="brand-wordmark"><span>soundvault<span class="brand-dot">.</span></span><small>v{packageInfo.version}</small></span></a>
-    <div class="workspace"><div class="workspace-avatar">S</div><div><strong>Studio library</strong><small>Personal collection</small></div><span class="chevron">⌄</span></div>
-    <div class="nav-label">LIBRARY</div>
-    <nav><button class:active={!vendorMode && !tagsMode && !selectedVendor && !personalStatusFilter && active === 'All library'} class="nav-item" onclick={() => category('All library')}><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button><button class:active={vendorMode || !!selectedVendor || developerMode} class="nav-item" onclick={openVendors}><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button><button class:active={tagsMode} class="nav-item" onclick={openTagsBrowser}><span class="nav-icon">⌗</span><span>Tags</span><span class="nav-count">{tagFacets.length}</span></button>{#if canUsePersonalTracking}<button class:active={personalStatusFilter === 'interested'} class="nav-item" onclick={() => showPersonalStatuses('interested')}><span class="nav-icon">📌</span><span>Pinned</span><span class="nav-count">{interestedCount}</span></button><button class:active={personalStatusFilter === 'installed'} class="nav-item" onclick={() => showPersonalStatuses('installed')}><span class="nav-icon">✓</span><span>Installed</span><span class="nav-count">{installedCount}</span></button>{/if}{#if canScan}<button class:active={unmatchedMode} class="nav-item" onclick={openUnmatched}><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}{#if role === 'admin'}<button class:active={developerMode} class="nav-item" onclick={openDeveloperManager}><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button>{/if}{#each categories.filter(item => item.name !== 'All library') as item}<button class:active={!vendorMode && !selectedVendor && active === item.name} class="nav-item" onclick={() => category(item.name)}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}</nav>
-    <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button class="profile" class:active={adminMode} title={role === 'admin' ? 'Open the admin panel' : undefined} onclick={() => role === 'admin' && openAdmin('currency')}><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
+<div class="app-shell" class:sidebar-collapsed={sidebarCollapsed} class:mobile-sidebar-open={mobileSidebarOpen}>
+  {#if mobileSidebarOpen && mobileViewport}<button type="button" class="sidebar-scrim" aria-label="Close navigation" onclick={closeNavigationDrawer}></button>{/if}
+  <aside class="sidebar" class:mobile-open={mobileSidebarOpen} aria-label="Primary navigation">
+    <a class="brand" href="#top" onclick={resetToLibrary} aria-label="Soundvault — show all library" title="All library"><span class="brand-mark">s</span><span class="brand-wordmark"><span>soundvault<span class="brand-dot">.</span></span><small>v{packageInfo.version}</small></span></a>
+    <button type="button" class="sidebar-toggle" onclick={toggleSidebar} aria-controls="soundvault-navigation" aria-expanded={mobileViewport ? mobileSidebarOpen : !sidebarCollapsed} aria-label={mobileViewport ? mobileSidebarOpen ? 'Hide navigation' : 'Show navigation' : sidebarCollapsed ? 'Expand navigation' : 'Hide navigation'} title={mobileViewport ? mobileSidebarOpen ? 'Hide navigation' : 'Show navigation' : sidebarCollapsed ? 'Expand navigation' : 'Hide navigation'}><span class="sidebar-toggle-desktop-glyph" aria-hidden="true">{sidebarCollapsed ? '>' : '<'}</span><span class="sidebar-toggle-mobile-glyph" aria-hidden="true">{mobileSidebarOpen ? '<' : '>'}</span><span class="sidebar-toggle-label" aria-hidden="true">Hide</span></button>
+    <div class="nav-groups" id="soundvault-navigation">
+      <section class="nav-group" aria-label="Filters">
+        <div class="nav-label">FILTERS</div>
+        <nav aria-label="Filters">
+          <button type="button" class="nav-item" class:active={tagsMode} onclick={openTagsBrowser} aria-label="Tags" title="Tags"><span class="nav-icon">⌗</span><span>Tags</span><span class="nav-count">{tagFacets.length}</span></button>
+          {#if canUsePersonalTracking}<button type="button" class="nav-item" class:active={personalStatusFilter === 'interested'} onclick={() => showPersonalStatuses('interested')} aria-label="Pinned" title="Pinned"><span class="nav-icon">📌</span><span>Pinned</span><span class="nav-count">{interestedCount}</span></button><button type="button" class="nav-item" class:active={personalStatusFilter === 'installed'} onclick={() => showPersonalStatuses('installed')} aria-label="Installed" title="Installed"><span class="nav-icon">✓</span><span>Installed</span><span class="nav-count">{installedCount}</span></button>{/if}
+        </nav>
+      </section>
+      <section class="nav-group" aria-label="Library">
+        <div class="nav-label">LIBRARY</div>
+        <nav aria-label="Library">
+          <button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && active === 'All library' && activeGroupPath.length === 0 && tagFilters.length === 0} onclick={resetToLibrary} aria-label="All library" title="All library"><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button>
+          <button type="button" class="nav-item" class:active={vendorMode || !!selectedVendor} onclick={openVendors} aria-label="By developer" title="By developer"><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>
+          {#each categories.filter(item => item.name !== 'All library') as item}<button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && active === item.name} onclick={() => category(item.name)} aria-label={item.name} title={item.name}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}
+        </nav>
+      </section>
+      {#if canScan || role === 'admin'}<section class="nav-group" aria-label="Admin">
+        <div class="nav-label">ADMIN</div>
+        <nav aria-label="Admin">
+          {#if canScan}<button type="button" class="nav-item" class:active={unmatchedMode} onclick={openUnmatched} aria-label="Metadata review" title="Metadata review"><span class="nav-icon">⚑</span><span>Metadata review</span><span class="nav-count">{unmatched.length}</span></button>{/if}
+          {#if role === 'admin'}<button type="button" class="nav-item" class:active={developerMode} onclick={openDeveloperManager} aria-label="Manage developers" title="Manage developers"><span class="nav-icon">♙</span><span>Manage developers</span><span class="nav-count">{developers.length}</span></button>{/if}
+        </nav>
+      </section>{/if}
+    </div>
+    <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button type="button" class="profile" class:active={adminMode} title={role === 'admin' ? 'Open the admin panel' : undefined} aria-label={role === 'admin' ? 'Open the admin panel' : 'Studio library profile'} onclick={() => role === 'admin' && openAdmin('currency')}><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
   </aside>
   <main id="top" class="main">
     <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : personalStatusFilter === 'interested' ? 'Pinned' : personalStatusFilter === 'installed' ? 'Installed' : active}</strong></div><div class="top-actions"><button class="icon-btn" aria-label="Help">?</button><button class="icon-btn theme-btn" aria-label="Theme">◐</button><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
