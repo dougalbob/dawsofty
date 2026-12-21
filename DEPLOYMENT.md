@@ -27,6 +27,7 @@ The application denies production requests if issuer/audience are missing, if th
 | `CLOUDFLARE_ACCESS_AUD` | unset | Cloudflare Access application audience. Required in production. |
 | `SOUNDVAULT_ADMIN_EMAILS` | unset | Admin allowlist; configure at least one admin. |
 | `SOUNDVAULT_USER_EMAILS` | unset | Optional read-only user allowlist. |
+| `SOUNDVAULT_DOWNLOAD_BASE_URL` | unset | Optional base URL of a read-only Copyparty server (for example over Tailscale Serve) to show direct `?dl` links on archive files for all signed-in users. |
 
 The image listens on container port `3000`. It sets `PROTOCOL_HEADER=x-forwarded-proto` for HTTPS reverse-proxy origin handling and an 11 MB request-body limit for the 10 MB JPG upload limit. The health endpoint at `/healthz` returns only a liveness status and is exempt from Access JWT checks so Docker can monitor the process.
 

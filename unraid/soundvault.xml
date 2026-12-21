@@ -29,6 +29,7 @@
   <Config Name="Administrator emails" Target="SOUNDVAULT_ADMIN_EMAILS" Default="" Mode="" Description="Comma-separated admin email allowlist" Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Standard-user emails" Target="SOUNDVAULT_USER_EMAILS" Default="" Mode="" Description="Optional comma-separated read-only email allowlist" Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Product boundary rule" Target="SOUNDVAULT_PRODUCT_BOUNDARY" Default="leaf" Mode="" Description="Use leaf or archive-folder" Type="Variable" Display="always" Required="true" Mask="false">leaf</Config>
+  <Config Name="Download server base URL" Target="SOUNDVAULT_DOWNLOAD_BASE_URL" Default="" Mode="" Description="Optional base URL of a read-only Copyparty file server (for example over Tailscale Serve, https://files.example.ts.net). When set, archive files show direct ?dl download links for all signed-in users." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Library path in container" Target="SOUNDVAULT_LIBRARY_PATH" Default="/library" Mode="" Description="Container path of the read-only library mount" Type="Variable" Display="advanced" Required="true" Mask="false">/library</Config>
   <Config Name="Data path in container" Target="SOUNDVAULT_DATA_DIR" Default="/data" Mode="" Description="Container path of the persistent app-data mount" Type="Variable" Display="advanced" Required="true" Mask="false">/data</Config>
 </Container>

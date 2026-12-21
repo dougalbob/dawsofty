@@ -1,4 +1,5 @@
 import { getDatabase } from './database.js';
+import { attachDownloadUrls } from './downloads.js';
 import { listFolderImages } from './folder-images.js';
 import { supportDownloadName } from './support-files.js';
 
@@ -54,7 +55,7 @@ export function listProducts(db = getDatabase()) {
   const palette = ['violet', 'rust', 'blue', 'gold', 'teal', 'green', 'pink', 'cyan', 'orange', 'red', 'purple', 'slate'];
   return rows.map((row, index) => {
     const categoryPath = JSON.parse(row.category_path_json);
-    const files = JSON.parse(row.files_json);
+    const files = attachDownloadUrls(row.relative_path, JSON.parse(row.files_json));
     return {
       id: row.id,
       name: row.name,
