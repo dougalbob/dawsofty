@@ -104,6 +104,21 @@ const schema = `
 
   CREATE INDEX IF NOT EXISTS product_tags_tag_idx ON product_tags(tag_id);
 
+  CREATE TABLE IF NOT EXISTS personal_accounts (
+    email TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS personal_product_status (
+    email TEXT NOT NULL REFERENCES personal_accounts(email) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('interested', 'installed')),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (email, product_id)
+  );
+
   CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL
@@ -158,6 +173,7 @@ export function openDatabase(filename) {
     });
     seedTags();
   }
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (9, ?)').run(new Date().toISOString());
   return db;
 }
 

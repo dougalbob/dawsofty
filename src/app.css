@@ -48,3 +48,4 @@
 .bulk-actions .save-btn:disabled{opacity:.4;cursor:not-allowed}
 .tag-chip.create{border-style:dashed;border-color:#92a958;color:#c5d88c;background:transparent}
 .tag-chip.create:hover{background:#252b1c}
+.personal-status-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}.personal-status-controls>span{color:#999;font-size:10px;margin-right:4px}.status-action{border:1px solid #393a3e;background:#1c1d1f;color:#ddd;border-radius:6px;padding:9px 12px;font-size:10px}.status-action.selected{border-color:#85b977;color:#a5e092}.personal-pin{position:absolute;z-index:2;right:10px;top:9px;font-size:19px;filter:drop-shadow(0 2px 3px #000);line-height:1}.installed-ribbon{position:absolute;z-index:2;right:-29px;top:15px;width:112px;transform:rotate(45deg);text-align:center;background:#3934eb;color:#fff;padding:6px 0;font-size:8px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;box-shadow:0 2px 5px #0006;pointer-events:none}
