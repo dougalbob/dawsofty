@@ -177,6 +177,16 @@ export function openDatabase(filename) {
   const auditColumns = new Set(db.pragma('table_info(products)').map((column) => column.name));
   if (!auditColumns.has('audit_ignored')) db.exec('ALTER TABLE products ADD COLUMN audit_ignored INTEGER NOT NULL DEFAULT 0 CHECK (audit_ignored IN (0, 1))');
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (10, ?)').run(new Date().toISOString());
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS product_downloads (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      started_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS product_downloads_product_user_time_idx ON product_downloads(product_id, email, started_at);
+  `);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (11, ?)').run(new Date().toISOString());
   return db;
 }
 
