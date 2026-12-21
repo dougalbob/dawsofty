@@ -37,7 +37,7 @@ The product detail view places the product image above all product text, preserv
 
 Grouping folders appear as cards in the same grid as products, listed first. A folder card can carry an optional app-managed branded cover image (JPG, admin upload); without one it falls back to a collage of its products' images. Clicking a folder card drills into it, where the products keep their own individual images.
 
-A future download feature is not decided and is out of scope for the initial build. Avoid coupling catalogue browsing to direct file downloads so a separate delivery method can be evaluated later.
+Archive delivery remains external (a read-only Copyparty server); Soundvault does not proxy archive bytes. When direct archive links are enabled, clicking an archive link records a product-level download start for the authenticated account. Repeated part clicks for a multipart archive are deduplicated per account and product for 30 minutes, so downloading all parts counts as one start. This is a start/click metric, not proof that the external server completed the download. Admins see the product total and their own count; standard users see only their own count.
 
 ## Identity and reconciliation
 Persist an app-generated product ID so edits remain associated with a product across ordinary scans. A path is not a durable identity. Do not automatically transfer metadata when a product's path changes; keep unmatched metadata recoverable for an admin to review and reassign manually rather than destructively deleting it. Filesystem removals should be reflected in the active catalogue.
@@ -56,7 +56,7 @@ All chrome colours live in the shared token set defined in `src/app.css` (`:root
 Maintain `Sandbox.md` for Arena environment issues and resolutions, and `Handoff.md` as an AI-oriented end-of-session summary. Public docs use generic mount examples and placeholder environment values only; never record private host paths, real email addresses, credentials, or other identifying deployment details.
 
 ## Out of scope / still open
-- Archive downloads / external download-container integration
+- Proxying archive downloads / external download-container integration
 - Backup/export and recovery workflow
 - More detailed scan error reporting and audit/history for admin review actions
 - Whether the list view should be grouped by category, sorted by category, or offer both
