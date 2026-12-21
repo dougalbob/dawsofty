@@ -6,6 +6,7 @@ import test from 'node:test';
 import { closeDatabaseForTests, getDatabase } from '../src/lib/server/database.js';
 import { GET as getAccounts, PUT as updateAccount } from '../src/routes/api/admin/accounts/+server.js';
 import { GET as getStatuses, PUT as updateStatus } from '../src/routes/api/me/product-status/+server.js';
+import { GET as getCatalog } from '../src/routes/api/catalog/+server.js';
 
 const admin = { access: { configured: true, authenticated: true, role: 'admin', email: 'admin@example.test' } };
 const user = { access: { configured: true, authenticated: true, role: 'user', email: 'person@example.test' } };
@@ -32,6 +33,10 @@ test('admins provision allowed emails; product status is private, exclusive, and
     assert.equal((await putStatus('interested')).status, 200);
     assert.equal((await (await putStatus('installed')).json()).status, 'installed');
     assert.deepEqual((await (await getStatuses({ locals: user })).json()).statuses, { p1: 'installed' });
+    const userCatalog = await (await getCatalog({ locals: user })).json();
+    assert.equal(userCatalog.products.find((product) => product.id === 'p1').personalStatus, 'installed');
+    const otherCatalog = await (await getCatalog({ locals: anon })).json();
+    assert.equal(otherCatalog.products.find((product) => product.id === 'p1').personalStatus, null);
     assert.deepEqual((await (await getStatuses({ locals: anon })).json()).statuses, {});
     await updateAccount({ locals: admin, request: request('https://catalog.example.test/api/admin/accounts', 'PUT', { email: user.access.email, enabled: false }) });
     assert.equal((await (await getStatuses({ locals: user })).json()).enabled, false);
