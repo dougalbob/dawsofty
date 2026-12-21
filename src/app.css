@@ -42,3 +42,7 @@
 .bulk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}.bulk-message{color:#a8bd7a;font-size:10px}.bulk-error{color:#e0886b;font-size:10px}
 @media(max-width:860px){.bulk-bar{position:fixed;left:12px;right:12px;bottom:12px}.bulk-actions{margin-left:0;width:100%}.bulk-input{min-width:120px}}
 .list-select-hint{margin-left:auto;margin-right:14px;color:#8f9c6a;font-size:9px}
+.bulk-suggest{display:flex;flex-wrap:wrap;gap:5px}
+.bulk-suggest .tag-chip{cursor:pointer}
+.bulk-hint{color:#85858a;font-size:9px}
+.bulk-actions .save-btn:disabled{opacity:.4;cursor:not-allowed}
