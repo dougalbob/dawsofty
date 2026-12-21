@@ -138,6 +138,8 @@ export function bulkApplyProductTags(db, productIds, { add = [], remove = [] } =
     throw new MetadataValidationError('Choose at least one tag to add or remove.');
   }
   const removeKeys = new Set(removeNames.map((name) => name.toLowerCase()));
+  const findExistingTag = db.prepare('SELECT id FROM tags WHERE name = ? COLLATE NOCASE');
+  const created = addNames.filter((name) => !findExistingTag.get(name));
 
   const apply = db.transaction(() => {
     let updated = 0;
@@ -164,7 +166,7 @@ export function bulkApplyProductTags(db, productIds, { add = [], remove = [] } =
       setProductTags(db, product.id, next);
       updated += 1;
     }
-    return { updated, unchanged, missing };
+    return { updated, unchanged, missing, created };
   });
   return apply();
 }

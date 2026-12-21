@@ -346,7 +346,7 @@ test('bulk tag changes add and remove tags across several products at once', () 
     setProductTags(db, 'p2', ['Drums', 'Reverb']);
 
     const added = bulkApplyProductTags(db, ['p1', 'p2', 'p3'], { add: ['Drum Library'] });
-    assert.deepEqual(added, { updated: 3, unchanged: 0, missing: [] });
+    assert.deepEqual(added, { updated: 3, unchanged: 0, missing: [], created: [] });
     assert.deepEqual(getProductTags(db, 'p1').map((tag) => tag.name), ['Drum Library', 'Drums']);
     assert.deepEqual(getProductTags(db, 'p3').map((tag) => tag.name), ['Drum Library']);
 
@@ -356,11 +356,33 @@ test('bulk tag changes add and remove tags across several products at once', () 
     assert.deepEqual(getProductTags(db, 'p2').map((tag) => tag.name), ['Drum Library']);
 
     const noop = bulkApplyProductTags(db, ['p3'], { add: ['drum library'] });
-    assert.deepEqual(noop, { updated: 0, unchanged: 1, missing: [] });
+    assert.deepEqual(noop, { updated: 0, unchanged: 1, missing: [], created: [] });
 
     const skipped = bulkApplyProductTags(db, ['p3', 'ghost'], { add: ['Samples'] });
     assert.deepEqual(skipped.missing, ['ghost']);
     assert.equal(skipped.updated, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('bulk tag changes create tags that have not been used before', () => {
+  const db = openDatabase(':memory:');
+  try {
+    addProduct(db, { id: 'p1', name: 'Kick One' });
+    addProduct(db, { id: 'p2', name: 'Kick Two' });
+    setProductTags(db, 'p1', ['Drums']);
+
+    const fresh = 'Zeta Console Tape';
+    const result = bulkApplyProductTags(db, ['p1', 'p2'], { add: [fresh] });
+    assert.deepEqual(result.created, [fresh]);
+    assert.equal(result.updated, 2);
+    assert.ok(listTags(db).some((tag) => tag.name === fresh));
+    assert.deepEqual(getProductTags(db, 'p2').map((tag) => tag.name), [fresh]);
+
+    const again = bulkApplyProductTags(db, ['p2'], { add: [fresh.toLowerCase()] });
+    assert.deepEqual(again.created, []);
+    assert.equal(again.unchanged, 1);
   } finally {
     db.close();
   }

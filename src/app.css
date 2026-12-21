@@ -46,3 +46,5 @@
 .bulk-suggest .tag-chip{cursor:pointer}
 .bulk-hint{color:#85858a;font-size:9px}
 .bulk-actions .save-btn:disabled{opacity:.4;cursor:not-allowed}
+.tag-chip.create{border-style:dashed;border-color:#92a958;color:#c5d88c;background:transparent}
+.tag-chip.create:hover{background:#252b1c}
