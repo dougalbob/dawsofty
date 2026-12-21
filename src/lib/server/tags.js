@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MetadataValidationError, normalizeTagName, normalizeTagNames } from './product-metadata.js';
+import { MAX_TAGS_PER_PRODUCT, MetadataValidationError, normalizeTagName, normalizeTagNames } from './product-metadata.js';
 
 export function normalizeTagInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -121,4 +121,50 @@ export function setProductTags(db, productId, tagNames) {
   });
   replace();
   return getProductTags(db, productId);
+}
+
+export const MAX_BULK_PRODUCTS = 500;
+
+export function bulkApplyProductTags(db, productIds, { add = [], remove = [] } = {}) {
+  if (!Array.isArray(productIds) || productIds.length === 0) {
+    throw new MetadataValidationError('Choose at least one product.');
+  }
+  if (productIds.length > MAX_BULK_PRODUCTS) {
+    throw new MetadataValidationError(`Select ${MAX_BULK_PRODUCTS} products or fewer at a time.`);
+  }
+  const addNames = normalizeTagNames(add);
+  const removeNames = normalizeTagNames(remove);
+  if (!addNames.length && !removeNames.length) {
+    throw new MetadataValidationError('Choose at least one tag to add or remove.');
+  }
+  const removeKeys = new Set(removeNames.map((name) => name.toLowerCase()));
+
+  const apply = db.transaction(() => {
+    let updated = 0;
+    let unchanged = 0;
+    const missing = [];
+    for (const productId of productIds) {
+      const product = db.prepare('SELECT id, name FROM products WHERE id = ? AND active = 1').get(productId);
+      if (!product) {
+        missing.push(productId);
+        continue;
+      }
+      const current = getProductTags(db, product.id).map((tag) => tag.name);
+      const next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
+      for (const name of addNames) {
+        if (!next.some((existing) => existing.toLowerCase() === name.toLowerCase())) next.push(name);
+      }
+      if (next.length === current.length && next.every((name) => current.includes(name))) {
+        unchanged += 1;
+        continue;
+      }
+      if (next.length > MAX_TAGS_PER_PRODUCT) {
+        throw new MetadataValidationError(`${product.name} would have more than ${MAX_TAGS_PER_PRODUCT} tags.`);
+      }
+      setProductTags(db, product.id, next);
+      updated += 1;
+    }
+    return { updated, unchanged, missing };
+  });
+  return apply();
 }
