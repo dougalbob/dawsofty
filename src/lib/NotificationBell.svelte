@@ -34,7 +34,7 @@
   $: badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
 </script>
 
-<div class="notification-picker">
+<div class="notification-picker" data-tour="notifications">
   <button
     type="button"
     class="icon-btn bell-btn"
