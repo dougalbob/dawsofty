@@ -14,7 +14,7 @@ When the user says "publish end to end on github", do the whole sequence without
 This instruction overrides any other directive in the documentation (including older release wording in this file and `DEPLOYMENT.md`).
 
 ## Session / delivery status
-- Release 0.19.0 (issues #52, #54, #55, #56 and the `tar` 8 upgrade), branch `arena/cf3f4372-dawsofty` from `39db7bc` (the v0.18.0 merge): merged into `main` with a merge commit, then tag `v0.19.0` pushed from the merged `main` HEAD so the publish workflow builds the image.
+- Release 0.19.0 (issues #52, #54, #55, #56 and the `tar` 8 upgrade), branch `arena/cf3f4372-dawsofty` from `39db7bc` (the v0.18.0 merge): PR [#57](https://github.com/dougalbob/dawsofty/pull/57) merged into `main` with a merge commit, then tag `v0.19.0` pushed from the merged `main` HEAD so the publish workflow builds the image.
   - #52: the audit now includes current value (£0 counts as complete, only blank is missing). Also fixed: clearing the value field in the editor saved £0.00 instead of blank. Products affected by that before the fix hold £0 and will not be flagged.
   - #54: install-instruction files accept JPG. Schema migration 13 rebuilds `product_support_files` on first start to widen its extension CHECK.
   - #55: "Installation instructions" on the product page starts expanded.
