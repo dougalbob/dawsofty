@@ -8,6 +8,16 @@ export function requireAdmin(locals) {
   return null;
 }
 
+export function requireUser(locals) {
+  const identity = locals?.access;
+  if (!identity?.configured) return json({ error: 'Cloudflare Access is not configured.' }, { status: 503 });
+  if (!identity.authenticated) return json({ error: 'A valid Cloudflare Access identity is required.' }, { status: 401 });
+  if (!identity.email || (identity.role !== 'admin' && identity.role !== 'user')) {
+    return json({ error: 'A valid allowed identity is required.' }, { status: 403 });
+  }
+  return null;
+}
+
 export function requireSameOrigin(request) {
   const origin = request.headers.get('origin');
   try {
