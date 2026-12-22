@@ -5,6 +5,7 @@ import { getUnreadNotificationCount } from '#lib/server/notifications.js';
 import { getPersonalStatuses, provisionedEmails } from '#lib/server/personal-status.js';
 import { getProductDownloadCounts } from '#lib/server/product-downloads.js';
 import { getAdminTicketCounts, getOpenTicketMapForUser } from '#lib/server/tickets.js';
+import { listWishes } from '#lib/server/wishlist.js';
 
 export function load({ locals }) {
   const db = getDatabase();
@@ -38,6 +39,7 @@ export function load({ locals }) {
     canPersonalize,
     canRaiseTicket,
     unreadNotificationCount,
-    openTicketCount
+    openTicketCount,
+    wishes: email && (role === 'admin' || role === 'user') ? listWishes(db, { email, role }) : []
   };
 }

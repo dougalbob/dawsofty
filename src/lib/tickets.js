@@ -48,5 +48,6 @@ export function statusLabel(value) {
 export function notificationKindLabel(kind) {
   if (kind === 'announcement') return 'News';
   if (kind === 'general') return 'Message';
+  if (kind?.startsWith('wish_')) return 'Wish list';
   return 'Ticket';
 }

@@ -24,6 +24,36 @@ function supportFilesTableSql(tableName) {
   )`;
 }
 
+function notificationsTableSql(tableName) {
+  return `CREATE TABLE IF NOT EXISTS ${tableName} (
+    id TEXT PRIMARY KEY,
+    recipient_email TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('ticket_created', 'ticket_updated', 'ticket_response', 'announcement', 'general', 'wish_added', 'wish_available', 'wish_declined')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ticket_id TEXT REFERENCES tickets(id) ON DELETE SET NULL,
+    product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+    wish_id TEXT REFERENCES wishes(id) ON DELETE SET NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    read_at TEXT,
+    created_at TEXT NOT NULL
+  )`;
+}
+
+// Rebuilds an older notifications table to add the wish list kinds and link. Nothing references it.
+function allowWishNotifications(db) {
+  if (db.pragma('table_info(notifications)').some((column) => column.name === 'wish_id')) return;
+  const columns = 'id, recipient_email, kind, title, body, ticket_id, product_id, created_by, read_at, created_at';
+  db.transaction(() => {
+    db.exec(`
+      ${notificationsTableSql('notifications_rebuild')};
+      INSERT INTO notifications_rebuild (${columns}) SELECT ${columns} FROM notifications ORDER BY rowid;
+      DROP TABLE notifications;
+      ALTER TABLE notifications_rebuild RENAME TO notifications;
+    `);
+  })();
+}
+
 const schema = `
   PRAGMA foreign_keys = ON;
 
@@ -247,24 +277,37 @@ export function openDatabase(filename) {
     );
     CREATE INDEX IF NOT EXISTS ticket_attachments_ticket_idx ON ticket_attachments(ticket_id);
 
-    CREATE TABLE IF NOT EXISTS notifications (
+    CREATE TABLE IF NOT EXISTS wishes (
       id TEXT PRIMARY KEY,
-      recipient_email TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK (kind IN ('ticket_created', 'ticket_updated', 'ticket_response', 'announcement', 'general')),
-      title TEXT NOT NULL,
-      body TEXT NOT NULL DEFAULT '',
-      ticket_id TEXT REFERENCES tickets(id) ON DELETE SET NULL,
-      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
-      created_by TEXT NOT NULL DEFAULT '',
-      read_at TEXT,
-      created_at TEXT NOT NULL
+      name TEXT NOT NULL,
+      url TEXT NOT NULL,
+      developer TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      requester_email TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'wanted' CHECK (status IN ('wanted', 'available', 'declined')),
+      admin_note TEXT NOT NULL DEFAULT '',
+      available_product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_email, read_at, created_at DESC);
-    CREATE INDEX IF NOT EXISTS notifications_ticket_idx ON notifications(ticket_id);
+    CREATE TABLE IF NOT EXISTS wish_interest (
+      wish_id TEXT NOT NULL REFERENCES wishes(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (wish_id, email)
+    );
+
+    ${notificationsTableSql('notifications')};
   `);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (12, ?)').run(new Date().toISOString());
   allowJpgSupportFiles(db);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (13, ?)').run(new Date().toISOString());
+  allowWishNotifications(db);
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_email, read_at, created_at DESC);
+    CREATE INDEX IF NOT EXISTS notifications_ticket_idx ON notifications(ticket_id);
+  `);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (14, ?)').run(new Date().toISOString());
   return db;
 }
 

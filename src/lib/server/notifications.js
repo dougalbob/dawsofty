@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './database.js';
 import { configuredAdminEmails, configuredUserEmails } from './personal-status.js';
 
-export const NOTIFICATION_KINDS = ['ticket_created', 'ticket_updated', 'ticket_response', 'announcement', 'general'];
+export const NOTIFICATION_KINDS = ['ticket_created', 'ticket_updated', 'ticket_response', 'announcement', 'general', 'wish_added', 'wish_available', 'wish_declined'];
 
 function normalizeEmail(email) {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -20,6 +20,7 @@ export function createNotification(db = getDatabase(), {
   body = '',
   ticketId = null,
   productId = null,
+  wishId = null,
   createdBy = ''
 }) {
   const recipient = normalizeEmail(recipientEmail);
@@ -30,9 +31,9 @@ export function createNotification(db = getDatabase(), {
   const id = randomUUID();
   const createdAt = new Date().toISOString();
   db.prepare(`
-    INSERT INTO notifications (id, recipient_email, kind, title, body, ticket_id, product_id, created_by, read_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-  `).run(id, recipient, kind, cleanTitle, cleanText(body, 2000), ticketId || null, productId || null, normalizeEmail(createdBy), createdAt);
+    INSERT INTO notifications (id, recipient_email, kind, title, body, ticket_id, product_id, wish_id, created_by, read_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+  `).run(id, recipient, kind, cleanTitle, cleanText(body, 2000), ticketId || null, productId || null, wishId || null, normalizeEmail(createdBy), createdAt);
   return {
     id,
     recipientEmail: recipient,
@@ -41,6 +42,7 @@ export function createNotification(db = getDatabase(), {
     body: cleanText(body, 2000),
     ticketId: ticketId || null,
     productId: productId || null,
+    wishId: wishId || null,
     createdBy: normalizeEmail(createdBy),
     readAt: null,
     createdAt
@@ -54,13 +56,14 @@ export function notifyAdmins(db = getDatabase(), {
   body = '',
   ticketId = null,
   productId = null,
+  wishId = null,
   createdBy = ''
 }) {
   const excluded = normalizeEmail(excludeEmail);
   const recipients = configuredAdminEmails().filter((email) => email !== excluded);
   const created = [];
   for (const recipientEmail of recipients) {
-    const item = createNotification(db, { recipientEmail, kind, title, body, ticketId, productId, createdBy });
+    const item = createNotification(db, { recipientEmail, kind, title, body, ticketId, productId, wishId, createdBy });
     if (item) created.push(item);
   }
   return created;
@@ -101,7 +104,7 @@ export function listNotificationsForUser(db = getDatabase(), email, { limit = 40
   if (!normalized) return { notifications: [], unreadCount: 0 };
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 40));
   const rows = db.prepare(`
-    SELECT id, kind, title, body, ticket_id, product_id, created_by, read_at, created_at
+    SELECT id, kind, title, body, ticket_id, product_id, wish_id, created_by, read_at, created_at
     FROM notifications
     WHERE recipient_email = ?
     ORDER BY created_at DESC, rowid DESC
@@ -115,6 +118,7 @@ export function listNotificationsForUser(db = getDatabase(), email, { limit = 40
       body: row.body,
       ticketId: row.ticket_id,
       productId: row.product_id,
+      wishId: row.wish_id,
       createdBy: row.created_by,
       readAt: row.read_at,
       createdAt: row.created_at

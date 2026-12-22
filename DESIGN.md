@@ -47,6 +47,9 @@ Persist an app-generated product ID so edits remain associated with a product ac
 - Admins: edit app-managed product metadata and images, manage reusable developer records, review user-raised tickets and self-raised reminder tickets under **Admin → Tickets**, and send status updates/responses that notify ticket owners in-app. The notification schema also supports future announcement/general messages without push notifications or chat threads.
 - Role membership comes from server-side environment configuration. Never trust a role or email supplied by browser code without validating the Cloudflare Access identity.
 
+## Wish list
+One shared list of products that are wanted but not yet held. All users add to it and join existing wishes; only admins change status (Wanted, Available, Declined). Matching wishes to scanned products is deliberately manual: an admin may optionally link a library product when marking a wish Available. Only the part of an email address before the `@` is sent to the browser.
+
 ## Interface direction
 A clean, organized, product-website feel inspired by the linked Native Instruments collection page, with a dark theme included from the beginning. Use shared theme tokens so additional themes can be added without reworking page components. Keep animation restrained. Prioritize category navigation, search, image-led product cards, clear detail pages, and an alternate compact/list presentation where useful.
 
