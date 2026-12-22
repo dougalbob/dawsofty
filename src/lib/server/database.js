@@ -187,6 +187,56 @@ export function openDatabase(filename) {
     CREATE INDEX IF NOT EXISTS product_downloads_product_user_time_idx ON product_downloads(product_id, email, started_at);
   `);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (11, ?)').run(new Date().toISOString());
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tickets (
+      id TEXT PRIMARY KEY,
+      ticket_number INTEGER NOT NULL UNIQUE,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      release_group_snapshot TEXT NOT NULL DEFAULT '',
+      reporter_email TEXT NOT NULL,
+      reporter_role TEXT NOT NULL CHECK (reporter_role IN ('admin', 'user')),
+      operating_system TEXT NOT NULL CHECK (operating_system IN ('win', 'mac', 'linux')),
+      r2r_tools_installed TEXT CHECK (r2r_tools_installed IN ('yes', 'no', 'unsure') OR r2r_tools_installed IS NULL),
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+      admin_response TEXT NOT NULL DEFAULT '',
+      admin_responded_by TEXT NOT NULL DEFAULT '',
+      admin_responded_at TEXT,
+      resolved_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS tickets_product_reporter_idx ON tickets(product_id, reporter_email, status);
+    CREATE INDEX IF NOT EXISTS tickets_status_updated_idx ON tickets(status, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS tickets_reporter_idx ON tickets(reporter_email, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS ticket_attachments (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      original_name TEXT NOT NULL,
+      stored_path TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ticket_attachments_ticket_idx ON ticket_attachments(ticket_id);
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      recipient_email TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('ticket_created', 'ticket_updated', 'ticket_response', 'announcement', 'general')),
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
+      ticket_id TEXT REFERENCES tickets(id) ON DELETE SET NULL,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      created_by TEXT NOT NULL DEFAULT '',
+      read_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications(recipient_email, read_at, created_at DESC);
+    CREATE INDEX IF NOT EXISTS notifications_ticket_idx ON notifications(ticket_id);
+  `);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (12, ?)').run(new Date().toISOString());
   return db;
 }
 

@@ -121,10 +121,10 @@ export async function createBackup({ db = getDatabase(), dataDirectory = getData
     await db.backup(snapshotPath);
     const productCount = await verifySnapshot(snapshotPath);
 
-    // Product images and install-instruction files live in app data alongside the database.
+    // Product images, install-instruction files, and ticket screenshots live in app data alongside the database.
     const included = [];
     const counts = {};
-    for (const folder of ['images', 'support']) {
+    for (const folder of ['images', 'support', 'tickets']) {
       const source = path.join(dataDirectory, folder);
       try {
         await stat(source);
@@ -141,6 +141,7 @@ export async function createBackup({ db = getDatabase(), dataDirectory = getData
       productCount,
       imageCount: counts.images ?? 0,
       supportFileCount: counts.support ?? 0,
+      ticketAttachmentCount: counts.tickets ?? 0,
       contents: ['soundvault.sqlite', ...included.map((folder) => `${folder}/`)]
     }, null, 2));
 

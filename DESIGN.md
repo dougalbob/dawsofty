@@ -43,8 +43,8 @@ Archive delivery remains external (a read-only Copyparty server); Soundvault doe
 Persist an app-generated product ID so edits remain associated with a product across ordinary scans. A path is not a durable identity. Do not automatically transfer metadata when a product's path changes; keep unmatched metadata recoverable for an admin to review and reassign manually rather than destructively deleting it. Filesystem removals should be reflected in the active catalogue.
 
 ## Users and permissions
-- Standard users: browse/search the catalogue and view product details; no edits.
-- Admins: edit app-managed product metadata and images, and manage reusable developer records.
+- Standard users: browse/search the catalogue and view product details; no edits. They can raise and edit their own installation/stability support tickets (including OS, R2R tools check when applicable, description, and JPG screenshots) and receive in-app notifications via the topbar bell icon.
+- Admins: edit app-managed product metadata and images, manage reusable developer records, review user-raised tickets and self-raised reminder tickets under **Admin → Tickets**, and send status updates/responses that notify ticket owners in-app. The notification schema also supports future announcement/general messages without push notifications or chat threads.
 - Role membership comes from server-side environment configuration. Never trust a role or email supplied by browser code without validating the Cloudflare Access identity.
 
 ## Interface direction
