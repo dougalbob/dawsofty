@@ -372,3 +372,38 @@
 .lightbox-dialog{max-width:min(960px,94vw);max-height:92vh;display:grid;gap:10px;padding:14px;border:1px solid var(--line-3);border-radius:10px;background:var(--surface-2);box-shadow:0 24px 80px var(--shadow-strong)}
 .lightbox-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--text-2)}
 .lightbox-dialog img{display:block;max-width:100%;max-height:calc(92vh - 76px);object-fit:contain;border-radius:6px;background:var(--well)}
+
+/* Wish list */
+.wish-primary,.wish-actions button,.wish-modal-actions button,.wish-duplicate button,.wish-linked button{padding:8px 13px;border:1px solid var(--line-3);border-radius:7px;background:var(--surface-2);color:var(--text-2);font-size:11px;font-weight:600}
+.wish-primary,.wish-modal-actions .wish-primary,.wish-actions button.on{border-color:var(--accent-line-2);background:var(--accent-bg);color:var(--accent-bright)}
+.wish-actions button:hover,.wish-modal-actions button:hover,.wish-duplicate button:hover{border-color:var(--line-hover)}
+.wish-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.wish-tabs button{padding:8px 14px;border:1px solid var(--line-2);border-radius:999px;background:transparent;color:var(--muted);font-size:11px}
+.wish-tabs button.active{border-color:var(--accent-line-2);background:var(--accent-bg);color:var(--accent-bright)}
+.wish-tabs span{margin-left:4px;opacity:.7}
+.wish-list{display:grid;gap:14px;padding-bottom:36px}
+.wish-card{display:grid;gap:10px;padding:18px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface)}
+.wish-card.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.wish-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.wish-head>div{min-width:0}
+.wish-head h2{margin:0 0 3px;font-size:15px;overflow-wrap:anywhere}
+.wish-head small,.wish-hint{color:var(--muted);font-size:10px}
+.wish-head a{color:var(--accent);font-size:11px}
+.wish-description,.wish-people,.wish-note{margin:0;color:var(--text-2);font-size:11px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere}
+.wish-people{color:var(--muted);white-space:normal}
+.wish-people strong{color:var(--text-2)}
+.wish-note{padding:9px 12px;border:1px solid var(--line-2);border-radius:7px;background:var(--well)}
+.wish-actions{display:flex;flex-wrap:wrap;gap:8px}
+.wish-spacer{flex:1}
+.wish-empty{padding:48px 16px;border:1px dashed var(--line-2);border-radius:10px;text-align:center;color:var(--muted);font-size:12px}
+.wish-modal{width:min(560px,100%)}
+.wish-fields{display:grid;gap:12px}
+.wish-fields label{display:grid;gap:6px;color:var(--text-2);font-size:10px;font-weight:600}
+.wish-fields input,.wish-fields textarea{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line-3);border-radius:6px;background:var(--well);color:var(--text);font:12px 'DM Sans',sans-serif}
+.wish-duplicate{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--warn);border-radius:7px;background:var(--warn-bg);color:var(--warn);font-size:11px}
+.wish-duplicate p{margin:0}
+.wish-matches{display:grid;gap:4px;max-height:200px;overflow:auto}
+.wish-matches button{padding:8px 10px;border:1px solid var(--line-2);border-radius:6px;background:var(--surface);color:var(--text);font-size:11px;text-align:left}
+.wish-matches small{margin-left:6px;color:var(--muted)}
+.wish-linked{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;color:var(--text-2);font-size:11px}
+.wish-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}

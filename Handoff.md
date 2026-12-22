@@ -14,6 +14,7 @@ When the user says "publish end to end on github", do the whole sequence without
 This instruction overrides any other directive in the documentation (including older release wording in this file and `DEPLOYMENT.md`).
 
 ## Session / delivery status
+- Release 0.20.0, wish list (branch `arena/703bab10-dawsofty`, merged by PR, tag `v0.20.0`): shared list with "I want this too", admin Available/Declined with optional library link, bell notifications. Schema migration 14 adds `wishes` and `wish_interest` and rebuilds `notifications` on first start. Code: `src/lib/wishlist*.js`, `src/lib/WishList.svelte`, `src/lib/server/wishlist*.js`. `npm run check`, `npm test` (86/86), `npm run build` and a headless-browser run as standard user and admin passed. The user backs up (Admin → Backups → Back up now) before updating the container in Unraid.
 - Release 0.19.0 (issues #52, #54, #55, #56 and the `tar` 8 upgrade), branch `arena/cf3f4372-dawsofty` from `39db7bc` (the v0.18.0 merge): PR [#57](https://github.com/dougalbob/dawsofty/pull/57) merged into `main` with a merge commit, then tag `v0.19.0` pushed from the merged `main` HEAD so the publish workflow builds the image.
   - #52: the audit now includes current value (£0 counts as complete, only blank is missing). Also fixed: clearing the value field in the editor saved £0.00 instead of blank. Products affected by that before the fix hold £0 and will not be flagged.
   - #54: install-instruction files accept JPG. Schema migration 13 rebuilds `product_support_files` on first start to widen its extension CHECK.

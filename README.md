@@ -4,9 +4,15 @@ A product-style catalogue for an audio software archive. The long-term source of
 
 ## Current status
 
-The app is built on SvelteKit and SQLite, with filesystem scanning, Cloudflare Access JWT validation, admin metadata editing, reusable developer, release-group, and tag management with tag badges, a tag browser with stacking filters, bulk tag editing from the list view (including creating new tags inline), and admin tag curation, per-user product tracking (Pinned and Installed) with personal filters, product and vendor website links, optional GBP valuation, JPG product and grouping-folder cover uploads, and manual review/reassignment of metadata for moved or renamed products. A topbar theme picker switches between five looks — Studio (default), Synthwave, Tape Deck, Velvet, and Daylight (light) — each defined purely as an override of the shared CSS colour tokens, and the choice persists per browser. A production Dockerfile, Unraid template, and deployment/backup guide are included. Versioned container images are published to GHCR by the release workflow; the Unraid template uses the `latest` image tag. Archive delivery is out of scope.
+The app is built on SvelteKit and SQLite, with filesystem scanning, Cloudflare Access JWT validation, admin metadata editing, reusable developer, release-group, and tag management with tag badges, a tag browser with stacking filters, bulk tag editing from the list view (including creating new tags inline), and admin tag curation, per-user product tracking (Pinned and Installed) with personal filters, a shared wish list, product and vendor website links, optional GBP valuation, JPG product and grouping-folder cover uploads, and manual review/reassignment of metadata for moved or renamed products. A topbar theme picker switches between five looks — Studio (default), Synthwave, Tape Deck, Velvet, and Daylight (light) — each defined purely as an override of the shared CSS colour tokens, and the choice persists per browser. A production Dockerfile, Unraid template, and deployment/backup guide are included. Versioned container images are published to GHCR by the release workflow; the Unraid template uses the `latest` image tag. Archive delivery is out of scope.
 
 When `SOUNDVAULT_LIBRARY_PATH` is set, the app scans the mounted directory at startup when needed and reconciles it every 24 hours. Admins can request a rescan. Without a configured library, development mode displays illustrative seed data. Production does not substitute the seed catalogue for a missing mount.
+
+## Wish list
+
+Every signed-in user can add a product the library does not have yet (name, product URL and developer, with an optional description) to one shared list. People are shown by the part of their email address before the `@`. Others can choose **I want this too**, and adding a likely duplicate (same URL or name) warns first. The requester can edit or remove their own wish while it is wanted, though only an admin can remove one that others also want.
+
+Admins mark a wish **Available** (optionally with a note and a link to the library product) or **Declined** (with a reason), and can move it back to Wanted. Everyone who asked gets a bell notification. There is no automatic matching against scanned products.
 
 ## Run locally
 

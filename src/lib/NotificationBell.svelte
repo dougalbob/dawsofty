@@ -90,7 +90,7 @@
       {:else}
         <div class="notification-empty">
           <strong>You're all caught up</strong>
-          <p>Ticket updates, admin responses, and future announcements will appear here.</p>
+          <p>Ticket updates, wish list news, and future announcements will appear here.</p>
         </div>
       {/if}
     </div>

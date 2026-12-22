@@ -15,5 +15,5 @@
   canPersonalize={data.canPersonalize}
   canRaiseTicket={data.canRaiseTicket}
   initialUnreadCount={data.unreadNotificationCount}
-  initialOpenTicketCount={data.openTicketCount}
+  initialWishes={data.wishes} initialOpenTicketCount={data.openTicketCount}
 />

@@ -116,6 +116,7 @@ export function reassignMetadata(db, unmatchedId, activeProductId) {
     );
     db.prepare('UPDATE product_support_files SET product_id = ? WHERE product_id = ?').run(activeProductId, unmatchedId);
     db.prepare('UPDATE product_tags SET product_id = ? WHERE product_id = ?').run(activeProductId, unmatchedId);
+    db.prepare('UPDATE wishes SET available_product_id = ? WHERE available_product_id = ?').run(activeProductId, unmatchedId);
     db.prepare('UPDATE products SET metadata_reassigned_to = ?, updated_at = ? WHERE id = ?')
       .run(activeProductId, now, unmatchedId);
   });
