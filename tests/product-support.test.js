@@ -112,6 +112,12 @@ test('saving a product enforces the version date rule only when the date changes
 test('support files are checked by signature and size', () => {
   assert.deepEqual(validateSupportFile(Buffer.from('%PDF-1.7 hello'), 'Guide.PDF'), { extension: 'pdf', mimeType: 'application/pdf' });
   assert.equal(validateSupportFile(Buffer.from('Plain notes – café'), 'notes.txt').extension, 'txt');
+  const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  assert.deepEqual(validateSupportFile(jpegBytes, 'screen.jpg'), { extension: 'jpg', mimeType: 'image/jpeg' });
+  assert.deepEqual(validateSupportFile(jpegBytes, 'Screen.JPEG'), { extension: 'jpg', mimeType: 'image/jpeg' });
+  assert.throws(() => validateSupportFile(Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'screen.jpg'), /valid JPG/);
+  assert.throws(() => validateSupportFile(Buffer.from('not a picture'), 'screen.jpg'), /valid JPG/);
+  assert.throws(() => validateSupportFile(jpegBytes, 'screen.png'), /Only PDF, TXT or JPG/);
   assert.throws(() => validateSupportFile(Buffer.from('MZ....'), 'setup.exe'), SupportFileValidationError);
   assert.throws(() => validateSupportFile(Buffer.from('<html>'), 'page.pdf'), /valid PDF/);
   assert.throws(() => validateSupportFile(Buffer.from([0x41, 0x00, 0x42]), 'notes.txt'), /plain text/);
@@ -177,6 +183,74 @@ test('admins attach, replace, and remove support files while every user can down
     assert.equal(removed.status, 200);
     assert.equal((await removed.json()).product.supportFiles.length, 1);
     assert.equal((await downloadSupport({ params: { id: 'product-1', fileId } })).status, 404);
+  });
+});
+
+test('admins attach JPG install files that download as images', async () => {
+  await withEnvironment(async () => {
+    const db = getDatabase();
+    addProduct(db, 'product-1', 'Alpha');
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+    const form = new FormData();
+    form.append('file', new File([bytes], 'step one.jpeg', { type: 'image/jpeg' }));
+    const response = await uploadSupport({
+      params: { id: 'product-1' },
+      request: new Request(`${origin}/api/admin/products/product-1/support`, { method: 'POST', headers: { Origin: origin }, body: form }),
+      locals: adminLocals
+    });
+    assert.equal(response.status, 201);
+    const [file] = (await response.json()).product.supportFiles;
+    assert.equal(file.name, 'Alpha install instructions-01.jpg');
+
+    const download = await downloadSupport({ params: { id: 'product-1', fileId: file.id } });
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('content-type'), 'image/jpeg');
+    assert.match(download.headers.get('content-disposition'), /^attachment;/);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+  });
+});
+
+test('existing databases are upgraded to accept JPG install files without losing attachments', async () => {
+  await withEnvironment(async (directory) => {
+    const filename = path.join(directory, 'soundvault.sqlite');
+    const insert = (db, id, sequence, extension) => db.prepare(`INSERT INTO product_support_files
+      (id, product_id, sequence, extension, mime_type, stored_path, size_bytes, created_at)
+      VALUES (?, 'product-1', ?, ?, 'application/octet-stream', ?, 10, '2026-12-01T00:00:00.000Z')`).run(id, sequence, extension, `support/${id}`);
+
+    // Recreate the table as releases up to v0.18.0 defined it.
+    let db = openDatabase(filename);
+    addProduct(db, 'product-1', 'Alpha');
+    db.exec(`DROP TABLE product_support_files;
+      CREATE TABLE product_support_files (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        sequence INTEGER NOT NULL,
+        extension TEXT NOT NULL CHECK (extension IN ('pdf', 'txt')),
+        mime_type TEXT NOT NULL,
+        stored_path TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (product_id, sequence)
+      );
+      DELETE FROM schema_migrations WHERE version = 13;`);
+    insert(db, 'old-pdf', 1, 'pdf');
+    insert(db, 'old-txt', 2, 'txt');
+    assert.throws(() => insert(db, 'early-jpg', 3, 'jpg'), /CHECK constraint/);
+    const before = db.prepare('SELECT * FROM product_support_files ORDER BY sequence').all();
+    db.close();
+
+    // Opening twice proves the upgrade is safe to repeat on every start.
+    openDatabase(filename).close();
+    db = openDatabase(filename);
+    assert.deepEqual(db.prepare('SELECT * FROM product_support_files ORDER BY sequence').all(), before);
+    insert(db, 'new-jpg', 3, 'jpg');
+    assert.throws(() => insert(db, 'duplicate', 3, 'jpg'), /UNIQUE constraint/);
+    assert.throws(() => insert(db, 'program', 4, 'exe'), /CHECK constraint/);
+    assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    db.prepare("DELETE FROM products WHERE id = 'product-1'").run();
+    assert.equal(db.prepare('SELECT COUNT(*) AS total FROM product_support_files').get().total, 0);
+    db.close();
   });
 });
 

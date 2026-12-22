@@ -89,7 +89,7 @@ export function buildTourSteps({
     steps.push({
       id: 'detail-install',
       title: 'Product details & install guides',
-      body: 'Check the developer, version date, archive size, and whether an install has been tested (✓ Approved). Click Installation instructions to expand notes and grab any attached PDF or TXT guides.',
+      body: 'Check the developer, version date, archive size, and whether an install has been tested (✓ Approved). Click the developer or release group to see matching products. Installation notes and any attached PDF, TXT or JPG guides are listed here.',
       target: '[data-tour="detail-install"]',
       view: 'detail'
     });

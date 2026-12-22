@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isJpegBuffer } from './images.js';
 
 export const MAX_SUPPORT_FILE_BYTES = 10 * 1024 * 1024;
 
 const TYPES = {
   pdf: 'application/pdf',
-  txt: 'text/plain; charset=utf-8'
+  txt: 'text/plain; charset=utf-8',
+  jpg: 'image/jpeg'
 };
 
 export class SupportFileValidationError extends Error {
@@ -18,13 +20,16 @@ export class SupportFileValidationError extends Error {
 }
 
 export function validateSupportFile(buffer, filename) {
-  const extension = typeof filename === 'string' ? path.extname(filename).slice(1).toLowerCase() : '';
-  if (!Object.hasOwn(TYPES, extension)) throw new SupportFileValidationError('Only PDF or TXT files can be attached.');
+  const rawExtension = typeof filename === 'string' ? path.extname(filename).slice(1).toLowerCase() : '';
+  const extension = rawExtension === 'jpeg' ? 'jpg' : rawExtension;
+  if (!Object.hasOwn(TYPES, extension)) throw new SupportFileValidationError('Only PDF, TXT or JPG files can be attached.');
   if (buffer.length === 0) throw new SupportFileValidationError('The file is empty.');
   if (buffer.length > MAX_SUPPORT_FILE_BYTES) throw new SupportFileValidationError('Support files must be 10 MB or smaller.', 413);
 
   if (extension === 'pdf') {
     if (!buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new SupportFileValidationError('The uploaded file is not a valid PDF.');
+  } else if (extension === 'jpg') {
+    if (!isJpegBuffer(buffer)) throw new SupportFileValidationError('The uploaded file is not a valid JPG image.');
   } else {
     if (buffer.includes(0)) throw new SupportFileValidationError('The uploaded file is not plain text.');
     try {
