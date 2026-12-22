@@ -24,7 +24,7 @@ Filesystem-derived fields:
 App-managed product metadata:
 - Optional product-card image (JPG)
 - Additional description
-- Installation instructions
+- Installation instructions, plus optional attached install-instruction files (PDF, TXT or JPG)
 - Software date/version date
 - Reusable developer record and vendor website, shared across products by the same developer
 - Product-specific website URL
@@ -33,7 +33,7 @@ App-managed product metadata:
 - Optional current value in GBP
 - One or more related URLs (e.g. demonstrations)
 
-The product detail view places the product image above all product text, preserves its aspect ratio within a responsive frame, and keeps installation instructions collapsed until opened.
+The product detail view places the product image above all product text, preserves its aspect ratio within a responsive frame, and shows installation instructions expanded by default (they can still be collapsed). The developer and release group values are links that open the library filtered to that value, shown as a removable "Filtered by" chip.
 
 Grouping folders appear as cards in the same grid as products, listed first. A folder card can carry an optional app-managed branded cover image (JPG, admin upload); without one it falls back to a collage of its products' images. Clicking a folder card drills into it, where the products keep their own individual images.
 

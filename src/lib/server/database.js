@@ -9,6 +9,21 @@ export const DEFAULT_TAGS = [
   'Plugin bundle', 'Reverb', 'Delay', 'Modulation', 'Samples', 'Kontakt'
 ];
 
+// Shared by the schema and the rebuild migration below, so new and upgraded databases match.
+function supportFilesTableSql(tableName) {
+  return `CREATE TABLE IF NOT EXISTS ${tableName} (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    sequence INTEGER NOT NULL,
+    extension TEXT NOT NULL CHECK (extension IN ('pdf', 'txt', 'jpg')),
+    mime_type TEXT NOT NULL,
+    stored_path TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (product_id, sequence)
+  )`;
+}
+
 const schema = `
   PRAGMA foreign_keys = ON;
 
@@ -77,17 +92,7 @@ const schema = `
     updated_at TEXT NOT NULL
   );
 
-  CREATE TABLE IF NOT EXISTS product_support_files (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    sequence INTEGER NOT NULL,
-    extension TEXT NOT NULL CHECK (extension IN ('pdf', 'txt')),
-    mime_type TEXT NOT NULL,
-    stored_path TEXT NOT NULL,
-    size_bytes INTEGER NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE (product_id, sequence)
-  );
+  ${supportFilesTableSql('product_support_files')};
 
   CREATE TABLE IF NOT EXISTS tags (
     id TEXT PRIMARY KEY,
@@ -127,6 +132,27 @@ const schema = `
   INSERT OR IGNORE INTO schema_migrations(version, applied_at)
   VALUES (1, datetime('now'));
 `;
+
+// SQLite cannot alter a CHECK constraint, so databases created before JPG install files were
+// allowed get the table rebuilt, following SQLite's documented table-change procedure.
+function allowJpgSupportFiles(db) {
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'product_support_files'").get();
+  if (table.sql.includes("'jpg'")) return;
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`
+        ${supportFilesTableSql('product_support_files_rebuild')};
+        INSERT INTO product_support_files_rebuild (id, product_id, sequence, extension, mime_type, stored_path, size_bytes, created_at)
+          SELECT id, product_id, sequence, extension, mime_type, stored_path, size_bytes, created_at FROM product_support_files;
+        DROP TABLE product_support_files;
+        ALTER TABLE product_support_files_rebuild RENAME TO product_support_files;
+      `);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+}
 
 export function openDatabase(filename) {
   if (filename !== ':memory:') {
@@ -237,6 +263,8 @@ export function openDatabase(filename) {
     CREATE INDEX IF NOT EXISTS notifications_ticket_idx ON notifications(ticket_id);
   `);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (12, ?)').run(new Date().toISOString());
+  allowJpgSupportFiles(db);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (13, ?)').run(new Date().toISOString());
   return db;
 }
 

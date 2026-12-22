@@ -14,7 +14,7 @@ import { readFormDataWithLimit } from '#lib/server/uploads.js';
 
 const MAX_REQUEST_BYTES = MAX_SUPPORT_FILE_BYTES + 256 * 1024;
 
-// Attaches a PDF or TXT file to a product's installation instructions.
+// Attaches a PDF, TXT or JPG file to a product's installation instructions.
 export async function POST({ params, request, locals }) {
   const originDenied = requireSameOrigin(request);
   if (originDenied) return originDenied;
@@ -30,7 +30,7 @@ export async function POST({ params, request, locals }) {
   try {
     const form = await readFormDataWithLimit(request, MAX_REQUEST_BYTES);
     const file = form.get('file');
-    if (!file || typeof file.arrayBuffer !== 'function') return json({ error: 'Choose a PDF or TXT file to attach.' }, { status: 400 });
+    if (!file || typeof file.arrayBuffer !== 'function') return json({ error: 'Choose a PDF, TXT or JPG file to attach.' }, { status: 400 });
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const { extension, mimeType } = validateSupportFile(buffer, file.name);

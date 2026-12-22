@@ -10,7 +10,7 @@ When `SOUNDVAULT_LIBRARY_PATH` is set, the app scans the mounted directory at st
 
 ## Run locally
 
-Requires Node.js 20.19 or newer in the 20.x line, or Node.js 22.12 or newer.
+Requires Node.js 22.12 or newer.
 
 ```sh
 npm install
