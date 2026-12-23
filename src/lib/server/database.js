@@ -322,6 +322,24 @@ export function openDatabase(filename) {
   normalizeStoredVersionDates(db);
   db.exec('CREATE INDEX IF NOT EXISTS products_software_date_idx ON products(software_date)');
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (15, ?)').run(new Date().toISOString());
+  // One row per successful scan recording the library's size at that moment,
+  // so the metrics page can chart size over time from now on. categories_json
+  // holds the same totals grouped by top-level category (reserved for a
+  // per-category trend). The scan_run_id is NULL only for the baseline row
+  // seeded by the first metrics request after upgrading.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS library_snapshots (
+      id TEXT PRIMARY KEY,
+      scan_run_id TEXT UNIQUE REFERENCES scan_runs(id) ON DELETE CASCADE,
+      taken_at TEXT NOT NULL,
+      products_found INTEGER NOT NULL DEFAULT 0,
+      archive_bytes INTEGER NOT NULL DEFAULT 0,
+      files_bytes INTEGER NOT NULL DEFAULT 0,
+      categories_json TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX IF NOT EXISTS library_snapshots_taken_idx ON library_snapshots(taken_at);
+  `);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (16, ?)').run(new Date().toISOString());
   return db;
 }
 

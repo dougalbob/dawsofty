@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { recordLibrarySnapshot } from './metrics.js';
 
 const archiveFilePattern = /\.(?:rar|zip|r\d{2,}|z\d{2,})$/i;
 const activeScans = new WeakSet();
@@ -256,6 +257,29 @@ export async function scanLibrary({ db, libraryRoot, boundaryRule = (process.env
         SET status = 'succeeded', completed_at = ?, products_found = ?, error_message = ''
         WHERE id = ?
       `).run(completedAt, products.length, scanId);
+      // Record the library's size at this scan for the metrics trend.
+      const categories = {};
+      let archiveBytes = 0;
+      let filesBytes = 0;
+      for (const product of products) {
+        const productFilesBytes = product.files.reduce((total, file) => total + (Number(file.sizeBytes) || 0), 0);
+        archiveBytes += product.archiveSizeBytes;
+        filesBytes += productFilesBytes;
+        const category = product.categoryPath[0] || 'Uncategorized';
+        const totals = categories[category] || { products: 0, archiveBytes: 0, filesBytes: 0 };
+        totals.products += 1;
+        totals.archiveBytes += product.archiveSizeBytes;
+        totals.filesBytes += productFilesBytes;
+        categories[category] = totals;
+      }
+      recordLibrarySnapshot(db, {
+        scanRunId: scanId,
+        takenAt: completedAt,
+        productsFound: products.length,
+        archiveBytes,
+        filesBytes,
+        categories
+      });
     });
 
     commitScan();
