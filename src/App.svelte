@@ -61,7 +61,12 @@
   let personalStatusBusy = false;
   let downloadMessage = '';
   let ticketsMode = false;
-  let wishMode = false;
+  let metricsMode = false;
+  let metrics = null;
+  let metricsBusy = false;
+  let metricsError = '';
+  let metricsScale = 'linear';
+  let wishMode = false; metricsMode = false;
   let wishes = initialWishes;
   let wishMessage = '';
   let focusWishId = '';
@@ -113,6 +118,7 @@
 
   $: isDemoViewer = !isAuthenticatedTicketUser && Boolean(catalog.demoMode);
   $: canUseWishes = isAuthenticatedTicketUser || Boolean(catalog.demoMode);
+  $: canViewMetrics = isAuthenticatedTicketUser || Boolean(catalog.demoMode);
   $: wantedWishCount = wishes.filter((wish) => wish.status === 'wanted').length;
   $: wishStore = createWishStore({ demo: isDemoViewer, products, notify: pushDemoNotification });
 
@@ -157,7 +163,7 @@
   function openProductFromWish(productId) {
     const product = products.find((item) => item.id === productId);
     if (!product) return;
-    wishMode = false;
+    wishMode = false; metricsMode = false;
     selected = product;
   }
 
@@ -526,7 +532,7 @@
     closeNavigationDrawer();
     clearSelection();
     ticketsMode = true;
-    wishMode = false;
+    wishMode = false; metricsMode = false;
     auditMode = false;
     adminMode = false;
     developerMode = false;
@@ -592,7 +598,7 @@
   function openProductFromTicket(productId) {
     const product = products.find((item) => item.id === productId);
     if (!product) return;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     selected = product;
   }
 
@@ -678,7 +684,7 @@
     developerMode = false;
     adminMode = false;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     vendorMode = false;
     tagsMode = false;
     selectedVendor = ''; selectedReleaseGroup = '';
@@ -723,6 +729,7 @@
       auditMode,
       ticketsMode,
       wishMode,
+      metricsMode,
       sidebarCollapsed,
       mobileSidebarOpen
     };
@@ -771,6 +778,7 @@
       auditMode = tourSnapshot.auditMode;
       ticketsMode = tourSnapshot.ticketsMode;
       wishMode = tourSnapshot.wishMode;
+      metricsMode = tourSnapshot.metricsMode;
       sidebarCollapsed = tourSnapshot.sidebarCollapsed;
       mobileSidebarOpen = tourSnapshot.mobileSidebarOpen;
       tourSnapshot = null;
@@ -1155,7 +1163,7 @@
     developerMode = false;
     adminMode = false;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     editing = false;
     folderImageModal = null;
     folderImageFile = null;
@@ -1225,7 +1233,7 @@
     clearSelection();
     unmatchedMode = true;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     adminMode = false;
     developerMode = false;
     vendorMode = false;
@@ -1266,7 +1274,7 @@
     clearSelection();
     developerMode = true;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     adminMode = false;
     vendorMode = false;
     tagsMode = false;
@@ -1339,7 +1347,7 @@
     adminMode = true;
     adminSection = 'release-groups';
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     developerMode = false;
     vendorMode = false;
     tagsMode = false;
@@ -1428,7 +1436,7 @@
     developerMode = false;
     adminMode = false;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     active = 'All library';
     activeGroupPath = [];
   }
@@ -1446,7 +1454,7 @@
     developerMode = false;
     adminMode = false;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     active = 'All library';
     activeGroupPath = [];
   }
@@ -1526,7 +1534,7 @@
     closeNavigationDrawer();
     adminMode = true;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     adminSection = 'tags';
     tagsMode = false;
     tagDraft = { id: '', name: '' };
@@ -1724,12 +1732,12 @@
     }
   }
 
-  function showPersonalStatuses(status) { closeNavigationDrawer(); clearSelection(); personalStatusFilter = status; active = 'All library'; activeGroupPath = []; selected = null; selectedVendor = ''; selectedReleaseGroup = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; }
-  function category(name) { if (name === 'All library') { resetToLibrary(); return; } closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; active = name; activeGroupPath = []; selected = null; selectedVendor = ''; selectedReleaseGroup = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; }
+  function showPersonalStatuses(status) { closeNavigationDrawer(); clearSelection(); personalStatusFilter = status; active = 'All library'; activeGroupPath = []; selected = null; selectedVendor = ''; selectedReleaseGroup = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; metricsMode = false; }
+  function category(name) { if (name === 'All library') { resetToLibrary(); return; } closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; active = name; activeGroupPath = []; selected = null; selectedVendor = ''; selectedReleaseGroup = ''; vendorMode = false; tagsMode = false; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; metricsMode = false; }
   function openLibraryFolder(name) { closeNavigationDrawer(); clearSelection(); activeGroupPath = [...activeGroupPath, name]; selected = null; }
   function setLibraryFolderDepth(depth) { closeNavigationDrawer(); clearSelection(); activeGroupPath = activeGroupPath.slice(0, depth); selected = null; }
-  function openVendors() { closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; vendorMode = true; tagsMode = false; selectedVendor = ''; selectedReleaseGroup = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; }
-  function filterVendor(name) { closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; vendorMode = false; tagsMode = false; selectedVendor = name; selectedReleaseGroup = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; }
+  function openVendors() { closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; vendorMode = true; tagsMode = false; selectedVendor = ''; selectedReleaseGroup = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; metricsMode = false; }
+  function filterVendor(name) { closeNavigationDrawer(); clearSelection(); personalStatusFilter = ''; vendorMode = false; tagsMode = false; selectedVendor = name; selectedReleaseGroup = ''; active = 'All library'; activeGroupPath = []; selected = null; unmatchedMode = false; developerMode = false; adminMode = false; auditMode = false; ticketsMode = false; wishMode = false; metricsMode = false; }
   function filterReleaseGroup(name) { filterVendor(''); selectedReleaseGroup = name; }
   // Links on the product page show every match, so clear any search or tag filter left over from browsing.
   function browseFromProduct(applyFilter, name) { query = ''; tagFilters = []; applyFilter(name); window.scrollTo({ top: 0 }); }
@@ -1783,8 +1791,144 @@
     editDraft.currentValueGbp = eurToWholePounds(editDraft.currentValueGbp, eurRateNumber);
   }
 
+  $: metricsGrowthMax = metrics ? Math.max(1, ...metrics.growth.months.flatMap((entry) => [entry.added, entry.removed])) : 1;
+  $: metricsSnapshotMonths = (() => {
+    if (!metrics) return [];
+    const byMonth = new Map();
+    for (const snapshot of metrics.snapshots) byMonth.set(snapshot.takenAt.slice(0, 7), snapshot);
+    return [...byMonth.entries()].map(([month, snapshot]) => ({ month, ...snapshot }));
+  })();
+  $: metricsSnapshotMax = metricsSnapshotMonths.reduce((max, entry) => Math.max(max, entry.filesBytes), 1);
+
+  function formatCount(value) {
+    return new Intl.NumberFormat('en-GB').format(value || 0);
+  }
+
+  function monthLabel(month) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    return new Date(Date.UTC(year, monthNumber - 1, 1)).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  }
+
+  function categoryBarWidth(category) {
+    if (!metrics?.categories?.length) return 0;
+    const max = metrics.categories[0].filesBytes || 0;
+    if (!max || !category.filesBytes) return 0;
+    const percentage = metricsScale === 'log'
+      ? (Math.log10(category.filesBytes + 1) / Math.log10(max + 1)) * 100
+      : (category.filesBytes / max) * 100;
+    return Math.max(percentage, metricsScale === 'log' ? 2 : 0.5);
+  }
+
+  function openMetricsProduct(entry) {
+    const product = products.find((item) => item.id === entry.id);
+    if (!product) return;
+    metricsMode = false;
+    selected = product;
+  }
+
+  function parseDemoSize(label) {
+    const match = String(label || '').trim().match(/^([\d,.]+)\s*(B|KB|MB|GB|TB)$/i);
+    if (!match) return 0;
+    const units = { B: 0, KB: 1, MB: 2, GB: 3, TB: 4 };
+    return Number(match[1].replace(/,/g, '')) * (1024 ** units[match[2].toUpperCase()]);
+  }
+
+  function buildDemoMetrics() {
+    const categories = new Map();
+    const developers = new Map();
+    const enriched = [];
+    let filesBytes = 0;
+    let fileCount = 0;
+    for (const product of products) {
+      const bytes = parseDemoSize(product.size);
+      const category = product.category || 'Uncategorized';
+      const maker = product.maker || 'No developer';
+      enriched.push({ id: product.id, name: product.name, category, maker, archiveBytes: bytes, filesBytes: bytes, fileCount: product.files?.length || 0 });
+      filesBytes += bytes;
+      fileCount += product.files?.length || 0;
+      const categoryTotals = categories.get(category) || { name: category, products: 0, archiveBytes: 0, filesBytes: 0 };
+      categoryTotals.products += 1;
+      categoryTotals.archiveBytes += bytes;
+      categoryTotals.filesBytes += bytes;
+      categories.set(category, categoryTotals);
+      const developerTotals = developers.get(maker) || { name: maker, products: 0, archiveBytes: 0, filesBytes: 0 };
+      developerTotals.products += 1;
+      developerTotals.archiveBytes += bytes;
+      developerTotals.filesBytes += bytes;
+      developers.set(maker, developerTotals);
+    }
+    const byFilesDesc = (left, right) => right.filesBytes - left.filesBytes || left.name.localeCompare(right.name);
+    const monthKeys = [];
+    const cursor = new Date();
+    cursor.setUTCDate(1);
+    for (let index = 0; index < 12; index += 1) {
+      monthKeys.unshift(`${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}`);
+      cursor.setUTCMonth(cursor.getUTCMonth() - 1);
+    }
+    const months = monthKeys.map((month) => ({ month, added: 0, addedFilesBytes: 0, removed: 0, removedFilesBytes: 0, net: 0, activeProducts: null }));
+    const sortedCategories = [...categories.values()].map((category) => ({ ...category, share: filesBytes ? category.filesBytes / filesBytes : 0 })).sort(byFilesDesc);
+    const sortedDevelopers = [...developers.values()].sort(byFilesDesc);
+    return {
+      generatedAt: new Date().toISOString(),
+      totals: {
+        products: products.length, inactiveProducts: 0, archiveBytes: filesBytes, filesBytes, files: fileCount,
+        categories: categories.size,
+        developers: [...developers.keys()].filter((name) => name !== 'No developer').length,
+        lastScanAt: scanStatus.lastSuccessfulAt || null, lastScanProducts: scanStatus.latest?.productsFound ?? null
+      },
+      categories: sortedCategories,
+      developers: sortedDevelopers.slice(0, 10),
+      developerCount: sortedDevelopers.length,
+      largestProducts: [...enriched].sort(byFilesDesc).slice(0, 10),
+      growth: { months, thisMonth: months[months.length - 1] },
+      snapshots: []
+    };
+  }
+
+  async function loadMetrics() {
+    metricsError = '';
+    if (catalog.demoMode) {
+      metrics = buildDemoMetrics();
+      return;
+    }
+    metricsBusy = true;
+    try {
+      const response = await fetch('/api/metrics');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not load library metrics.');
+      metrics = result.metrics;
+    } catch (error) {
+      metricsError = error.message;
+    } finally {
+      metricsBusy = false;
+    }
+  }
+
+  async function openMetrics() {
+    closeNavigationDrawer();
+    clearSelection();
+    metricsMode = true;
+    wishMode = false;
+    ticketsMode = false;
+    auditMode = false;
+    adminMode = false;
+    developerMode = false;
+    unmatchedMode = false;
+    vendorMode = false;
+    tagsMode = false;
+    selectedVendor = '';
+    selectedReleaseGroup = '';
+    personalStatusFilter = '';
+    active = 'All library';
+    activeGroupPath = [];
+    selected = null;
+    query = '';
+    tagFilters = [];
+    await loadMetrics();
+  }
+
   async function openAudit() {
-    closeNavigationDrawer(); clearSelection(); auditMode = true; ticketsMode = false; wishMode = false; adminMode = false; developerMode = false; unmatchedMode = false; tagsMode = false; selected = null;
+    closeNavigationDrawer(); clearSelection(); auditMode = true; ticketsMode = false; wishMode = false; metricsMode = false; adminMode = false; developerMode = false; unmatchedMode = false; tagsMode = false; selected = null;
     await loadAudit();
   }
   async function loadAudit() {
@@ -1822,7 +1966,7 @@
     clearSelection();
     adminMode = true;
     auditMode = false;
-    ticketsMode = false; wishMode = false;
+    ticketsMode = false; wishMode = false; metricsMode = false;
     adminSection = section;
     developerMode = false;
     vendorMode = false;
@@ -2148,7 +2292,7 @@
         <div class="nav-label">LIBRARY</div>
         <nav aria-label="Library" data-tour="library-nav">
           <button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !selectedReleaseGroup && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && !auditMode && !ticketsMode && !wishMode && active === 'All library' && activeGroupPath.length === 0 && tagFilters.length === 0} onclick={resetToLibrary} aria-label="All library" title="All library"><span class="nav-icon">▦</span><span>All library</span><span class="nav-count">{products.length}</span></button>
-          <button type="button" class="nav-item" class:active={vendorMode || !!selectedVendor} onclick={openVendors} aria-label="By developer" title="By developer"><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>
+          <button type="button" class="nav-item" class:active={vendorMode || !!selectedVendor} onclick={openVendors} aria-label="By developer" title="By developer"><span class="nav-icon">♙</span><span>By developer</span><span class="nav-count">{vendors.length}</span></button>{#if canViewMetrics}<button type="button" class="nav-item" class:active={metricsMode && !selected} onclick={openMetrics} aria-label="Library metrics" title="Library metrics" data-tour="metrics-nav"><span class="nav-icon">▥</span><span>Library metrics</span><span class="nav-count">{metrics?.totals.products ?? products.length}</span></button>{/if}
           {#each categories.filter(item => item.name !== 'All library') as item}<button type="button" class="nav-item" class:active={!selected && !vendorMode && !tagsMode && !selectedVendor && !selectedReleaseGroup && !personalStatusFilter && !unmatchedMode && !developerMode && !adminMode && !auditMode && !ticketsMode && !wishMode && active === item.name} onclick={() => category(item.name)} aria-label={item.name} title={item.name}><span class="nav-icon">{item.icon}</span><span>{item.name}</span><span class="nav-count">{item.count}</span></button>{/each}
         </nav>
       </section>
@@ -2165,7 +2309,7 @@
     <div class="sidebar-bottom"><div class="sync-card"><span class:syncing={scanStatus.latest?.status === 'running'} class:sync-error={scanStatus.latest?.status === 'failed'} class="sync-dot"></span><div><strong>{scanHeading()}</strong><small>{scanSubtext()}</small></div>{#if canScan}<button class="sync-trigger" aria-label="Rescan library" title="Rescan library now" disabled={scanBusy || scanStatus.latest?.status === 'running'} onclick={requestScan}>{scanBusy ? '…' : '↻'}</button>{:else}<span class="sync-arrows">↻</span>{/if}</div>{#if scanMessage}<small class="scan-message" role="status">{scanMessage}</small>{/if}<button type="button" class="profile" class:active={adminMode} title={role === 'admin' ? 'Open the admin panel' : undefined} aria-label={role === 'admin' ? 'Open the admin panel' : 'Studio library profile'} onclick={() => role === 'admin' && openAdmin('currency')}><span class="profile-avatar">JD</span><span><strong>{role === 'admin' ? 'Studio admin' : 'Studio library'}</strong><small>{role === 'admin' ? 'Administrator' : role === 'user' ? 'Standard user' : 'Prototype mode'}</small></span><span class="more">···</span></button></div>
   </aside>
   <main id="top" class="main">
-    <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : wishMode ? 'Wish list' : ticketsMode ? 'Tickets' : auditMode ? 'Metadata audit' : personalStatusFilter === 'interested' ? 'Pinned' : personalStatusFilter === 'installed' ? 'Installed' : active}</strong></div><div class="top-actions">{#if canUseTickets}<NotificationBell notifications={notifications} unreadCount={unreadCount} open={notificationsOpen} onToggle={toggleNotificationsMenu} onClose={() => (notificationsOpen = false)} onSelect={selectNotification} onMarkAllRead={markAllNotificationsAsRead} />{/if}<button type="button" class="icon-btn help-btn" aria-label="Help — take a quick tour" title="Take a quick tour" data-tour="help-btn" onclick={startTour}>?</button><div class="theme-picker" data-tour="theme-picker"><button type="button" class="icon-btn theme-btn" aria-label="Theme" title="Change theme" aria-haspopup="menu" aria-expanded={themeMenuOpen} onclick={() => { notificationsOpen = false; themeMenuOpen = !themeMenuOpen; }}>◐</button>{#if themeMenuOpen}<button type="button" class="theme-menu-backdrop" aria-label="Close theme menu" onclick={() => (themeMenuOpen = false)}></button><div class="theme-menu" role="menu" aria-label="Theme"><div class="theme-menu-label">Theme</div>{#each THEMES as entry (entry.id)}<button type="button" class="theme-option" class:chosen={currentTheme === entry.id} role="menuitemradio" aria-checked={currentTheme === entry.id} onclick={() => applyTheme(entry.id)}><span class="theme-swatch" aria-hidden="true">{#each entry.swatch as swatchColor}<i style:background={swatchColor}></i>{/each}</span><span>{entry.name}</span>{#if currentTheme === entry.id}<span class="theme-check">✓</span>{/if}</button>{/each}</div>{/if}</div><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
+    <header class="topbar"><div class="breadcrumbs"><span>Library</span><span class="slash">/</span><strong>{selected ? selected.name : wishMode ? 'Wish list' : ticketsMode ? 'Tickets' : auditMode ? 'Metadata audit' : metricsMode ? 'Library metrics' : personalStatusFilter === 'interested' ? 'Pinned' : personalStatusFilter === 'installed' ? 'Installed' : active}</strong></div><div class="top-actions">{#if canUseTickets}<NotificationBell notifications={notifications} unreadCount={unreadCount} open={notificationsOpen} onToggle={toggleNotificationsMenu} onClose={() => (notificationsOpen = false)} onSelect={selectNotification} onMarkAllRead={markAllNotificationsAsRead} />{/if}<button type="button" class="icon-btn help-btn" aria-label="Help — take a quick tour" title="Take a quick tour" data-tour="help-btn" onclick={startTour}>?</button><div class="theme-picker" data-tour="theme-picker"><button type="button" class="icon-btn theme-btn" aria-label="Theme" title="Change theme" aria-haspopup="menu" aria-expanded={themeMenuOpen} onclick={() => { notificationsOpen = false; themeMenuOpen = !themeMenuOpen; }}>◐</button>{#if themeMenuOpen}<button type="button" class="theme-menu-backdrop" aria-label="Close theme menu" onclick={() => (themeMenuOpen = false)}></button><div class="theme-menu" role="menu" aria-label="Theme"><div class="theme-menu-label">Theme</div>{#each THEMES as entry (entry.id)}<button type="button" class="theme-option" class:chosen={currentTheme === entry.id} role="menuitemradio" aria-checked={currentTheme === entry.id} onclick={() => applyTheme(entry.id)}><span class="theme-swatch" aria-hidden="true">{#each entry.swatch as swatchColor}<i style:background={swatchColor}></i>{/each}</span><span>{entry.name}</span>{#if currentTheme === entry.id}<span class="theme-check">✓</span>{/if}</button>{/each}</div>{/if}</div><span class="top-divider"></span><button class="user-mini">JD</button></div></header>
     {#if selected}
       <section class="detail-page"><div class="detail-topline"><button class="back-link" onclick={() => selected = null}>← <span>Back to library</span></button><div class="detail-actions">{#if saveNotice}<span class="save-notice">{saveNotice}</span>{/if}{#if canEdit}<button class="edit-product" data-tour="detail-edit" onclick={beginEdit}>✎ <span>Edit product</span></button>{/if}</div></div><div class="detail-pager"><button type="button" class="pager-btn" disabled={!previousProduct} onclick={() => stepDetailProduct(-1)} aria-label={previousProduct ? `Previous product: ${previousProduct.name}` : 'Previous product'} title={previousProduct ? previousProduct.name : ''}><span>← Previous</span>{#if previousProduct}<small>{previousProduct.name}</small>{/if}</button><span class="pager-position" aria-live="polite">{detailIndex >= 0 ? `${detailIndex + 1} of ${detailSequence.length} · ${selected.category}` : ''}</span><button type="button" class="pager-btn pager-next" disabled={!nextProduct} onclick={() => stepDetailProduct(1)} aria-label={nextProduct ? `Next product: ${nextProduct.name}` : 'Next product'} title={nextProduct ? nextProduct.name : ''}><span>Next →</span>{#if nextProduct}<small>{nextProduct.name}</small>{/if}</button></div><div class="detail-layout"><div class="detail-art {selected.color}">{#if selected.image}<img class="detail-product-image" src={selected.image} alt="{selected.name} product image"/>{:else}<div class="art-grain"></div><span class="detail-glyph">{selected.art}</span>{/if}</div><div class="detail-copy"><div class="eyebrow">{selected.category} <span>·</span> {selected.group}</div><h1>{selected.name}</h1>{#if canUsePersonalTracking || canUseTickets}<div class="personal-status-controls" aria-label="Your product status and support">{#if canUsePersonalTracking}<span>Your status</span>{#if selected.personalStatus === 'interested'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Pinned status">📌 Pinned · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'interested')}>📌 Pinned</button>{/if}{#if selected.personalStatus === 'installed'}<button class="status-action selected" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, null)} aria-label="Remove Installed status">✓ Installed · Clear</button>{:else}<button class="status-action" disabled={personalStatusBusy} onclick={() => setProductStatus(selected, 'installed')}>✓ Mark installed</button>{/if}{/if}{#if canUseTickets}<button type="button" class="status-action ticket-action-btn" data-tour="detail-ticket" class:ticket-has-spacer={canUsePersonalTracking} class:ticket-raised={Boolean(selected.myTicket)} onclick={() => openProductTicketModal(selected)}>⚑ {selected.myTicket ? 'Ticket raised' : 'Raise Ticket'}</button>{/if}</div>{/if}{#if ticketBanner && ticketBannerProductId === selected.id}<div class="ticket-confirmation" role="status"><span>{ticketBanner}</span><button type="button" class="ticket-banner-close" aria-label="Dismiss message" onclick={() => { ticketBanner = ''; ticketBannerProductId = null; }}>×</button></div>{/if}<p class="detail-maker"><button class="text-vendor-link" onclick={() => browseFromProduct(filterVendor, selected.maker)}>See other {selected.maker || 'developer'} apps in archive <span>↗</span></button></p><div class="detail-tags"><span>{selected.kind}</span>{#if selected.testedInstall}<span class="approved-badge" title="Tested successful install">✓ Approved</span>{/if}</div>{#if selected.tags?.length}<div class="detail-tag-badges">{#each selected.tags as tag (tag.name)}<button type="button" class="tag-badge detail-tag-badge" title={`Browse everything tagged ${tag.name}`} onclick={() => browseTag(tag.name)}>{tag.name}</button>{/each}</div>{/if}<p class="detail-description">{selected.description}</p><div class="detail-facts"><div><small>DEVELOPER</small><strong>{#if selected.maker}<button type="button" class="fact-link" title={`Show all products by ${selected.maker}`} onclick={() => browseFromProduct(filterVendor, selected.maker)}>{selected.maker}</button>{/if}</strong></div><div><small>VERSION DATE</small><strong>{selected.date ? formatVersionDate(selected.date) : 'Not set'}</strong></div><div><small>ARCHIVE SIZE</small><strong>{selected.size}</strong></div><div><small>RELEASE GROUP</small><strong>{#if selected.releaseGroup}<button type="button" class="fact-link" title={`Show all products from release group ${selected.releaseGroup}`} onclick={() => browseFromProduct(filterReleaseGroup, selected.releaseGroup)}>{selected.releaseGroup}</button>{:else}Not set{/if}</strong></div><div><small>CURRENT VALUE</small><strong>{formatCurrencyGbp(selected.currentValueGbp)}</strong></div></div><p class="version-check-line">{selected.versionCheckedOn ? `Last version date check ${formatUkDate(selected.versionCheckedOn)}` : 'Version date not yet checked'}</p>{#if selected.files?.length}<div class="detail-divider"></div><div class="tour-anchor-section" data-tour="detail-files"><div class="section-title">Files in this product</div>{#if selected.downloadCounts}<p class="download-count" aria-live="polite">{#if role === 'admin'}<strong>{selected.downloadCounts.total}</strong> download starts <span>·</span> You: <strong>{selected.downloadCounts.mine}</strong>{:else}<strong>{selected.downloadCounts.mine}</strong> download starts by you{/if}{#if selected.files.some((entry) => /\.(?:rar|r\d{2,})$/i.test(entry.name))}<small>Multipart parts clicked within 30 minutes count as one.</small>{/if}</p>{/if}{#if downloadMessage}<p class="download-error" role="alert">{downloadMessage}</p>{/if}<ul class="archive-files">{#each selected.files as file}<li><span>{file.relativePath || file.name}</span><div class="archive-file-actions"><small>{formatFileSize(file.sizeBytes)}</small>{#if file.downloadUrl}<a class="archive-download-btn" href={file.downloadUrl} rel="noopener noreferrer" aria-label={`Download ${file.name}`} onclick={(event) => startArchiveDownload(selected, file, event)}>⤓ Download</a>{/if}</div></li>{/each}</ul></div>{/if}<div class="detail-divider"></div><div class="section-title">About this product</div><p class="muted">Product notes and installation information can be added by an administrator.</p><div class="info-panels">{#if selected.productWebsite}<a class="info-panel" href={selected.productWebsite} target="_blank" rel="noopener noreferrer"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>{selected.productWebsite}</small></div></a>{:else}<div class="info-panel"><span class="panel-icon">↗</span><div><strong>Product website</strong><small>Not added yet</small></div></div>{/if}<div class="info-panel"><span class="panel-icon">▶</span><div><strong>Related links</strong>{#if selected.links?.length}{#each selected.links as link}<a class="related-link" href={link} target="_blank" rel="noreferrer">{link}</a>{/each}{:else}<small>No links added yet</small>{/if}</div></div></div><details class="installation" data-tour="detail-install" open><summary class="section-title">Installation instructions</summary><p class="muted">{selected.instructions || 'No installation instructions added yet.'}</p>{#if selected.supportFiles?.length}<div class="support-buttons">{#each selected.supportFiles as file (file.id)}<a class="support-btn" href={file.url} download={file.name}>⤓ {file.name}</a>{/each}</div>{/if}</details></div></div></section>
       {#if canEdit && editing}<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (editing = false)}><form class="edit-modal" onsubmit={saveEdit}><div class="modal-heading"><div><div class="eyebrow">ADMIN EDITOR</div><h2>Edit product</h2></div><button type="button" class="close-modal" onclick={() => editing = false}>×</button></div><div class="form-grid"><label class="form-field full">Product image <span class="field-hint">JPG only</span><input type="file" accept="image/jpeg,.jpg,.jpeg" onchange={chooseImage}/>{#if editDraft.image}<div class="image-preview"><img src={editDraft.image} alt="Product preview"/><button type="button" onclick={removeImage}>Remove image</button></div>{/if}</label><label class="form-field">Developer<input bind:value={editDraft.maker} list="developer-options" onchange={selectDeveloper} required/><datalist id="developer-options">{#each developers as developer}<option value={developer.name}></option>{/each}</datalist></label><label class="form-field">Release group<input bind:value={editDraft.releaseGroup} list="release-group-options" placeholder="e.g. Komplete 15"/><datalist id="release-group-options">{#each releaseGroups as releaseGroup}<option value={releaseGroup.name}></option>{/each}</datalist></label><div class="form-field full tag-field">Tags <span class="field-hint">Search and press Enter to add · at most 20 · new tags are saved to the tag list</span>{#if editDraft.tags?.length}<div class="tag-chip-row">{#each editDraft.tags as tag (tag.name)}<span class="tag-chip editable">{tag.name}{#if !tag.id}<small title="New tag — added to the tag list when you save">new</small>{/if}<button type="button" aria-label={`Remove ${tag.name}`} onclick={() => removeDraftTag(tag)}>×</button></span>{/each}</div>{/if}<div class="tag-input-row"><input bind:value={tagQuery} list="tag-options" placeholder="Start typing a tag…" oninput={() => tagMessage = ''} onkeydown={handleTagKeydown}/><datalist id="tag-options">{#each tagSuggestions as tag (tag.name)}<option value={tag.name}></option>{/each}</datalist>{#if tagQueryIsNew}<button type="button" class="tag-add-new" disabled={tagBusy} onclick={addNewTagFromQuery}>{tagBusy ? 'Adding…' : `+ Add “${tagQueryClean}”`}</button>{:else if tagQueryMatch}<button type="button" class="tag-add-new" onclick={() => addDraftTag(tagQueryMatch.name)}>+ Add “{tagQueryMatch.name}”</button>{/if}</div>{#if tagMessage}<span class="field-hint field-error">{tagMessage}</span>{/if}</div><label class="form-field">Version date<input type="date" bind:value={editDraft.date}/></label><label class="form-field">Version date checked <span class="field-hint">UK format · today or within the last month when first added or changed</span><input type="date" bind:value={editDraft.versionCheckedOn} oninput={() => versionDateError = ''}/>{#if versionDateError}<span class="field-error">{versionDateError}</span>{/if}</label><label class="form-field checkbox-field"><input type="checkbox" bind:checked={editDraft.testedInstall}/> Tested successful install</label><label class="form-field">Current value (£GBP)<span class="value-input-row"><input type="number" min="0" step="0.01" bind:value={editDraft.currentValueGbp} placeholder="e.g. 149.99"/>{#if role === 'admin'}<button type="button" class="eur-convert-btn" onclick={convertEurToGbp} disabled={!eurConvertible} title="Treat the entered amount as euros and convert it to whole pounds">€</button>{/if}</span></label><label class="form-field full">Description<textarea bind:value={editDraft.description} rows="3"></textarea></label><label class="form-field full">Installation instructions<textarea bind:value={editDraft.instructions} rows="4" placeholder="Add installation notes…"></textarea></label><div class="form-field full">Install instructions files <span class="field-hint">PDF, TXT or JPG · 10 MB max each · named after the product automatically</span><input type="file" accept=".pdf,.txt,.jpg,.jpeg,application/pdf,text/plain,image/jpeg" disabled={supportUploading} onchange={uploadSupportFile}/>{#if selected.supportFiles?.length}<ul class="support-file-list">{#each selected.supportFiles as file (file.id)}<li><span>{file.name}</span><button type="button" onclick={() => removeSupportFile(file)}>Remove</button></li>{/each}</ul>{/if}{#if supportMessage}<span class="field-hint">{supportMessage}</span>{/if}</div><label class="form-field full">Vendor website <span class="field-hint">Shared across this developer's products</span><input type="url" bind:value={editDraft.website} placeholder="https://example.com"/></label><label class="form-field full">Product website <span class="field-hint">Link to this specific product on the developer's site</span><input type="url" bind:value={editDraft.productWebsite} placeholder="https://example.com/product"/></label><label class="form-field full">Related URLs <span class="field-hint">One URL per line (YouTube, product pages, and more)</span><textarea bind:value={linkText} rows="3" placeholder="https://www.youtube.com/watch?v=…"></textarea></label></div><div class="modal-footer"><span>{role === 'admin' ? 'Edits are saved to the library.' : 'Edits are currently saved in this browser only.'}</span><button type="button" class="cancel-btn" onclick={() => editing = false}>Cancel</button><button type="submit" class="save-btn">Save changes</button></div></form></div>{/if}
@@ -2257,6 +2401,62 @@
         {#if tagResults.length}<div class="product-grid" aria-label="Products matching the selected tags">{#each tagResults as product (product.id)}<button class="product-card" onclick={() => selected = product}><div class="product-art {product.color}" style:background-image={product.image ? `linear-gradient(#10111320,#10111320),url(${product.image})` : ''}><div class="art-grain"></div>{#if !product.image}<span class="card-glyph">{product.art}</span>{/if}<span class="art-label">{product.maker}</span>{#if canUsePersonalTracking && product.personalStatus === 'interested'}<span class="personal-pin" role="img" aria-label="Pinned">📌</span>{:else if canUsePersonalTracking && product.personalStatus === 'installed'}<span class="installed-ribbon" role="img" aria-label="Installed">Installed</span>{/if}</div><div class="card-content"><div class="card-category">{product.category} <span>·</span> {product.kind}</div><div class="card-name">{product.name}</div><span class="card-maker vendor-link" role="button" tabindex="0" onclick={(event) => { event.stopPropagation(); filterVendor(product.maker); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); filterVendor(product.maker); } }}>{product.maker}</span><div class="card-tags">{#each (product.tags || []).slice(0, 3) as tag (tag.name)}<span class="tag-badge" class:active={tagFilters.includes(tag.name)} role="button" tabindex="0" title={tagFilters.includes(tag.name) ? `Remove the ${tag.name} filter` : `Filter by ${tag.name}`} onclick={(event) => { event.stopPropagation(); toggleTagFilter(tag.name); }} onkeydown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); toggleTagFilter(tag.name); } }}>{tag.name}</span>{/each}</div><div class="card-footer"><span>{product.size}</span><span class="card-arrow">↗</span></div></div></button>{/each}</div>{:else}<div class="empty-state"><div>⌕</div><h3>No product carries every selected tag</h3><p>Remove a tag above to widen the results.</p></div>{/if}
       {:else}
         <p class="tag-hint">Select a tag to see its products. Add another tag to narrow them down.</p>
+      {/if}
+        {:else if metricsMode}
+      <section class="page-heading"><div><div class="eyebrow">LIBRARY OVERVIEW</div><h1>Library metrics</h1><p class="subheading">How big the library is, what it is made of, and how it has been growing.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{metrics ? formatCount(metrics.totals.products) : '—'}</span><span>active<br/>products</span></div></div></section>
+      {#if metricsError}<div class="empty-state"><div>!</div><h3>Could not load metrics</h3><p>{metricsError}</p><button type="button" class="save-btn" onclick={() => loadMetrics()}>Try again</button></div>{/if}
+      {#if metricsBusy && !metrics}<div class="empty-state"><div>▥</div><h3>Loading metrics…</h3><p>Totalling catalogued files across the library.</p></div>{/if}
+      {#if metrics}
+        <div class="metrics-cards">
+          <div class="metrics-card"><small>ON DISK (CATALOGUED FILES)</small><strong>{formatFileSize(metrics.totals.filesBytes)}</strong><span>Archives {formatFileSize(metrics.totals.archiveBytes)}</span></div>
+          <div class="metrics-card"><small>ACTIVE PRODUCTS</small><strong>{formatCount(metrics.totals.products)}</strong><span>{formatCount(metrics.totals.inactiveProducts)} inactive records</span></div>
+          <div class="metrics-card"><small>CATALOGUED FILES</small><strong>{formatCount(metrics.totals.files)}</strong><span>in active products</span></div>
+          <div class="metrics-card"><small>CATEGORIES</small><strong>{formatCount(metrics.totals.categories)}</strong><span>from {formatCount(metrics.totals.developers)} developers</span></div>
+          <div class="metrics-card"><small>LAST SCAN</small><strong>{metrics.totals.lastScanAt ? new Date(metrics.totals.lastScanAt).toLocaleDateString('en-GB') : 'Not scanned yet'}</strong><span>{metrics.totals.lastScanProducts ?? '—'} products found</span></div>
+        </div>
+
+        <section class="metrics-panel" aria-label="Size by category">
+          <div class="metrics-panel-head"><div><h2>Size by category</h2><p class="muted">Catalogued files on disk per top-level category, largest first.</p></div><div class="bulk-mode" role="group" aria-label="Category bar scale"><button type="button" class:active={metricsScale === 'linear'} aria-pressed={metricsScale === 'linear'} onclick={() => metricsScale = 'linear'}>Linear</button><button type="button" class:active={metricsScale === 'log'} aria-pressed={metricsScale === 'log'} onclick={() => metricsScale = 'log'}>Log</button></div></div>
+          {#if metrics.categories.length}
+            <div class="metrics-bars">{#each metrics.categories as category (category.name)}<div class="metrics-bar-row"><span class="metrics-bar-name"><strong>{category.name}</strong><small>{formatCount(category.products)} products · archives {formatFileSize(category.archiveBytes)}</small></span><span class="metrics-bar-track"><span class="metrics-bar-fill" style:width={`${categoryBarWidth(category)}%`}></span></span><span class="metrics-bar-value">{formatFileSize(category.filesBytes)} <small>{Math.round(category.share * 100)}%</small></span></div>{/each}</div>
+            <p class="muted metrics-note">Bars use a {metricsScale} scale so huge categories (such as Drums and Native Instruments) do not flatten the rest — the GB values are exact either way. “On disk” sums every catalogued file, so extracted libraries count at full size; the backup folder inside the library and hidden files are excluded by the scanner.</p>
+          {:else}<p class="muted">No products catalogued yet.</p>{/if}
+        </section>
+
+        <section class="metrics-panel" aria-label="Growth by month">
+          <div class="metrics-panel-head"><div><h2>Growth by month</h2><p class="muted">Products added and removed in each of the last 12 months.</p></div></div>
+          <div class="metrics-cards metrics-growth-cards">
+            <div class="metrics-card"><small>ADDED IN {monthLabel(metrics.growth.thisMonth.month).toUpperCase()}</small><strong>+{formatCount(metrics.growth.thisMonth.added)}</strong><span>{formatFileSize(metrics.growth.thisMonth.addedFilesBytes)} on disk</span></div>
+            <div class="metrics-card"><small>REMOVED IN {monthLabel(metrics.growth.thisMonth.month).toUpperCase()}</small><strong>−{formatCount(metrics.growth.thisMonth.removed)}</strong><span>{formatFileSize(metrics.growth.thisMonth.removedFilesBytes)} on disk</span></div>
+            <div class="metrics-card"><small>NET THIS MONTH</small><strong>{metrics.growth.thisMonth.net >= 0 ? '+' : '−'}{formatCount(Math.abs(metrics.growth.thisMonth.net))}</strong><span>{formatCount(metrics.growth.thisMonth.activeProducts ?? 0)} active products</span></div>
+          </div>
+          <div class="metrics-growth-chart" role="img" aria-label="Monthly added and removed products for the last 12 months">{#each metrics.growth.months as entry (entry.month)}<div class="metrics-growth-col"><div class="metrics-growth-pair"><span class="metrics-growth-bar added" style:height={`${metricsGrowthMax ? (entry.added / metricsGrowthMax) * 100 : 0}%`} title={`${monthLabel(entry.month)}: ${entry.added} added`}></span><span class="metrics-growth-bar removed" style:height={`${metricsGrowthMax ? (entry.removed / metricsGrowthMax) * 100 : 0}%`} title={`${monthLabel(entry.month)}: ${entry.removed} removed`}></span></div><small>{monthLabel(entry.month)}</small></div>{/each}</div>
+          <p class="metrics-legend"><span><i class="legend-dot added-dot"></i>Added</span><span><i class="legend-dot removed-dot"></i>Removed</span></p>
+          <div class="metrics-table-wrap"><table class="metrics-table"><thead><tr><th>Month</th><th>Added</th><th>Added size</th><th>Removed</th><th>Removed size</th><th>Net</th><th>Active products (month end)</th></tr></thead><tbody>{#each metrics.growth.months as entry (entry.month)}<tr><td>{monthLabel(entry.month)}</td><td>{formatCount(entry.added)}</td><td>{formatFileSize(entry.addedFilesBytes)}</td><td>{formatCount(entry.removed)}</td><td>{formatFileSize(entry.removedFilesBytes)}</td><td>{entry.net >= 0 ? '+' : '−'}{formatCount(Math.abs(entry.net))}</td><td>{entry.activeProducts ?? '—'}</td></tr>{/each}</tbody></table></div>
+          <p class="muted metrics-note">“Added” is the month a product was first seen by a scan; “Removed” is the month of the first scan after it was last seen missing. Active counts come from the last successful scan of each month.</p>
+        </section>
+
+        <section class="metrics-panel" aria-label="Library size over time">
+          <div class="metrics-panel-head"><div><h2>Library size over time</h2><p class="muted">Recorded automatically on each successful scan.</p></div></div>
+          {#if metricsSnapshotMonths.length > 1}
+            <div class="metrics-growth-chart" role="img" aria-label="Recorded library size by month">{#each metricsSnapshotMonths as entry (entry.month)}<div class="metrics-growth-col"><div class="metrics-growth-pair single"><span class="metrics-growth-bar snapshot" style:height={`${(entry.filesBytes / metricsSnapshotMax) * 100}%`} title={`${monthLabel(entry.month)}: ${formatFileSize(entry.filesBytes)}`}></span></div><small>{monthLabel(entry.month)}</small></div>{/each}</div>
+            <p class="metrics-value-line">Latest recorded snapshot: <strong>{formatFileSize(metricsSnapshotMonths[metricsSnapshotMonths.length - 1].filesBytes)}</strong> on disk · {formatCount(metricsSnapshotMonths[metricsSnapshotMonths.length - 1].productsFound)} products</p>
+          {:else}
+            <p class="muted">One size snapshot is recorded per successful scan (the first was taken just now, when this page was opened). This trend will build up over the coming scans — the growth counts above already use the full scan history.</p>
+          {/if}
+        </section>
+
+        <div class="metrics-two-col">
+          <section class="metrics-panel" aria-label="Largest products">
+            <div class="metrics-panel-head"><div><h2>Largest products</h2><p class="muted">By catalogued files on disk. Select one to open it.</p></div></div>
+            {#if metrics.largestProducts.length}<ol class="metrics-list">{#each metrics.largestProducts as product (product.id)}<li><button type="button" class="metrics-list-btn" onclick={() => openMetricsProduct(product)}><span><strong>{product.name}</strong><small>{product.category} · {product.maker}</small></span><span class="metrics-list-size">{formatFileSize(product.filesBytes)}<small>{formatCount(product.fileCount)} files</small></span></button></li>{/each}</ol>{:else}<p class="muted">No products catalogued yet.</p>{/if}
+          </section>
+          <section class="metrics-panel" aria-label="By developer">
+            <div class="metrics-panel-head"><div><h2>By developer</h2><p class="muted">Top 10 of {formatCount(metrics.developerCount)} by catalogued size.</p></div></div>
+            {#if metrics.developers.length}<ol class="metrics-list">{#each metrics.developers as developer (developer.name)}<li class="metrics-dev-row"><span class="metrics-dev-name"><strong>{developer.name}</strong><small>{formatCount(developer.products)} products</small></span><span class="metrics-bar-track small"><span class="metrics-bar-fill" style:width={`${metrics.developers[0].filesBytes ? (developer.filesBytes / metrics.developers[0].filesBytes) * 100 : 0}%`}></span></span><span class="metrics-list-size">{formatFileSize(developer.filesBytes)}</span></li>{/each}</ol>{:else}<p class="muted">No products catalogued yet.</p>{/if}
+          </section>
+        </div>
+        {#if catalog.demoMode}<p class="muted metrics-note">Demo catalogue: growth history and scan snapshots are not available for the sample products.</p>{/if}
       {/if}
     {:else if vendorMode}
       <section class="page-heading"><div><div class="eyebrow">BROWSE YOUR COLLECTION</div><h1>By developer</h1><p class="subheading">Explore products grouped by the people who make them.</p></div><div class="heading-right"><div class="collection-stat"><span class="stat-number">{vendors.length}</span><span>developers<br/>in your library</span></div></div></section>
