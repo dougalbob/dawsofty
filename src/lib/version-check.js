@@ -34,9 +34,33 @@ export function versionCheckProblem(next, previous, today = londonToday()) {
   return '';
 }
 
-// Display as UK format, dd.mm.yyyy.
+// Display as UK format, dd/mm/yyyy.
 export function formatUkDate(isoDate) {
   if (!isIsoDate(isoDate)) return '';
   const [year, month, day] = isoDate.split('-');
-  return `${day}.${month}.${year}`;
+  return `${day}/${month}/${year}`;
+}
+
+const UK_DATE = /^(\d{2})([/.])(\d{2})\2(\d{4})$/;
+
+// Accepts an ISO date (YYYY-MM-DD) or a UK date (dd/mm/yyyy, dd.mm.yyyy) and
+// returns the ISO form, or '' when the value is not a valid calendar date.
+// Version dates are stored as ISO so they sort chronologically and can bind
+// directly to <input type="date">; they are displayed as dd/mm/yyyy.
+export function parseUkDateToIso(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (isIsoDate(trimmed)) return trimmed;
+  const match = trimmed.match(UK_DATE);
+  if (!match) return '';
+  const isoDate = `${match[4]}-${match[3]}-${match[1]}`;
+  return isIsoDate(isoDate) ? isoDate : '';
+}
+
+// Display a stored version date as dd/mm/yyyy. Values that are not recognisable
+// dates (legacy free text that predates the date field) are shown unchanged.
+export function formatVersionDate(value) {
+  const isoDate = parseUkDateToIso(value);
+  if (isoDate) return formatUkDate(isoDate);
+  return typeof value === 'string' ? value.trim() : '';
 }

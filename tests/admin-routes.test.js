@@ -45,7 +45,7 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     form.append('metadata', JSON.stringify({
       description: 'A saved product description',
       instructions: 'Install the plugin',
-      softwareDate: '2.4.1',
+      softwareDate: '2026-02-01',
       releaseGroupName: 'Ultimate Series',
       currentValueGbp: 129.99,
       developerName: 'Sound Tools',
@@ -69,7 +69,7 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     assert.equal(product.maker, 'Sound Tools');
     assert.equal(product.website, 'https://sound.example.invalid/');
     assert.equal(product.productWebsite, 'https://sound.example.invalid/plugins/product');
-    assert.equal(product.date, '2.4.1');
+    assert.equal(product.date, '2026-02-01');
     assert.equal(product.releaseGroup, 'Ultimate Series');
     assert.equal(product.currentValueGbp, 129.99);
     assert.equal(product.links.length, 1);
@@ -81,6 +81,33 @@ test('admin product endpoint persists validated metadata and JPG uploads', async
     assert.equal(imageResponse.status, 200);
     assert.equal(imageResponse.headers.get('content-type'), 'image/jpeg');
     assert.deepEqual(new Uint8Array(await imageResponse.arrayBuffer()), jpeg);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('admin product endpoint rejects a version date that is not an ISO calendar date', async () => {
+  const cleanup = await setup();
+  try {
+    for (const softwareDate of ['01/02/2026', '2026-02-30', '2.4.1']) {
+      const form = new FormData();
+      form.append('metadata', JSON.stringify({
+        description: 'Description', instructions: 'Instructions', softwareDate,
+        developerName: 'Sound Tools', developerWebsite: 'https://sound.example.invalid',
+        releaseGroupName: '', currentValueGbp: null, relatedUrls: [], imageAction: 'keep'
+      }));
+      const response = await PUT({
+        params: { id: 'product-1' },
+        request: new Request('https://catalog.example.invalid/api/admin/products/product-1', {
+          method: 'PUT', headers: { Origin: 'https://catalog.example.invalid' }, body: form
+        }),
+        locals: adminLocals
+      });
+      assert.equal(response.status, 400, softwareDate);
+      assert.match((await response.json()).error, /Version date/);
+    }
+    // The rejected saves left the stored value untouched.
+    assert.equal(getDatabase().prepare('SELECT software_date FROM products WHERE id = ?').get('product-1').software_date, '');
   } finally {
     await cleanup();
   }

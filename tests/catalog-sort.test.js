@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sortCatalogProducts } from '../src/lib/catalog-sort.js';
+import { orderProductsByCategory, sortCatalogProducts } from '../src/lib/catalog-sort.js';
 
 const products = [
   { id: 'c', name: 'EZX 10', category: 'Drums', maker: 'Toontrack', size: '10 GB' },
@@ -33,4 +33,23 @@ test('archive-size sorting compares bytes, parses demo size labels, and keeps un
 
   assert.deepEqual(sortCatalogProducts(withDifferentUnits, 'size', 'asc').map((product) => product.id), ['mb', 'gb', 'raw', 'none']);
   assert.deepEqual(sortCatalogProducts(withDifferentUnits, 'size', 'desc').map((product) => product.id), ['raw', 'gb', 'mb', 'none']);
+});
+
+test('detail paging order follows nav-bar categories, then product name within each category', () => {
+  const catalogue = [
+    { id: 'daw', name: 'Cubase 16', category: 'DAWs', relativePath: 'DAWs/Cubase 16' },
+    { id: 'au-10', name: 'EZX 10', category: 'Audio Utilities', relativePath: 'Audio Utilities/EZX 10' },
+    { id: 'au-2', name: 'EZX 2', category: 'Audio Utilities', relativePath: 'Audio Utilities/EZX 2' },
+    { id: 'comp', name: 'Scaler 3', category: 'Composing Tools', relativePath: 'Composing Tools/Scaler 3' },
+    { id: 'blank', name: 'Mystery', category: '', relativePath: 'Mystery' }
+  ];
+
+  // Audio Utilities (natural name order) -> first Composing Tools product ->
+  // DAWs -> blank category last. Stepping Next from au-10 lands on comp.
+  assert.deepEqual(
+    orderProductsByCategory(catalogue).map((product) => product.id),
+    ['au-2', 'au-10', 'comp', 'daw', 'blank']
+  );
+  // The original array is not mutated.
+  assert.deepEqual(catalogue.map((product) => product.id), ['daw', 'au-10', 'au-2', 'comp', 'blank']);
 });

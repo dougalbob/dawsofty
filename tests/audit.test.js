@@ -16,7 +16,7 @@ const complete = {
   image: '/api/products/example/image',
   description: 'Description',
   instructions: 'Instructions',
-  date: '1.0',
+  date: '2026-01-15',
   maker: 'Developer',
   website: 'https://developer.example.invalid',
   productWebsite: 'https://product.example.invalid',
@@ -31,6 +31,13 @@ test('a £0 current value is completed metadata', () => {
   assert.deepEqual(auditMissing({ ...complete, currentValueGbp: 0 }), []);
 });
 
+test('an unparseable version date is reported as missing, a UK-formatted one is not', () => {
+  assert.deepEqual(auditMissing({ ...complete, date: '2.4.1' }), ['Version date']);
+  assert.deepEqual(auditMissing({ ...complete, date: '2026' }), ['Version date']);
+  assert.deepEqual(auditMissing({ ...complete, date: '15/01/2026' }), []);
+  assert.deepEqual(auditMissing({ ...complete, date: '' }), ['Version date']);
+});
+
 test('a blank current value is reported as missing', () => {
   for (const currentValueGbp of [null, undefined, '']) {
     assert.deepEqual(auditMissing({ ...complete, currentValueGbp }), ['Current value']);
@@ -39,7 +46,7 @@ test('a blank current value is reported as missing', () => {
 
 test('every audited field is reported for an empty product', () => {
   assert.deepEqual(auditMissing({}), [
-    'Product image', 'Description', 'Installation instructions', 'Software date / version', 'Developer',
+    'Product image', 'Description', 'Installation instructions', 'Version date', 'Developer',
     'Vendor website', 'Product website', 'Release group', 'Current value', 'At least one tag', 'Version date checked'
   ]);
 });
@@ -57,7 +64,7 @@ test('the audit report lists products without a value, but not those saved as £
         VALUES (?, ?, ?, 1, 'images/example.jpg', ?, ?)`).run(id, `Category/${id}`, id, now, now);
       const form = new FormData();
       form.append('metadata', JSON.stringify({
-        description: 'Description', instructions: 'Instructions', softwareDate: '1.0', developerName: 'Developer',
+        description: 'Description', instructions: 'Instructions', softwareDate: '2026-01-15', developerName: 'Developer',
         developerWebsite: 'https://developer.example.invalid', productWebsite: 'https://product.example.invalid',
         releaseGroupName: 'Group', currentValueGbp, tags: ['Tag'], versionCheckedOn: londonToday()
       }));

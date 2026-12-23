@@ -38,9 +38,12 @@ function readBoolean(value, field) {
 }
 
 function readIsoDate(value, field) {
-  if (value === undefined || value === null || value === '') return '';
-  if (!isIsoDate(value)) throw new MetadataValidationError(`${field} must be a valid date.`);
-  return value;
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') throw new MetadataValidationError(`${field} must be a valid date.`);
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (!isIsoDate(trimmed)) throw new MetadataValidationError(`${field} must be a valid date.`);
+  return trimmed;
 }
 
 export const MAX_TAG_NAME_LENGTH = 40;
@@ -105,7 +108,8 @@ export function normalizeProductMetadata(input) {
   return {
     description: readText(input.description, 'Description', 12000),
     instructions: readText(input.instructions, 'Installation instructions', 12000),
-    softwareDate: readText(input.softwareDate ?? input.date, 'Software date/version', 120),
+    // Version date: a calendar date stored as ISO YYYY-MM-DD ('' when unset), so it sorts chronologically.
+    softwareDate: readIsoDate(input.softwareDate ?? input.date, 'Version date'),
     developerName: readText(input.developerName ?? input.maker, 'Developer', 160),
     releaseGroupName: readText(input.releaseGroupName, 'Release group', 160),
     currentValueGbp,

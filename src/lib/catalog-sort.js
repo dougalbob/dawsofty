@@ -33,6 +33,21 @@ function compareNames(left, right) {
     || compareText(left.id, right.id);
 }
 
+/**
+ * Return a sorted copy ordered first by category (the navigation-bar order,
+ * which is alphabetical), then by product name within each category.
+ * Blank categories sort last. This is the sequence the product detail
+ * Previous/Next buttons step through: through one category, then on to the
+ * first product of the next category.
+ */
+export function orderProductsByCategory(products) {
+  return [...products].sort((left, right) => {
+    const categoryComparison = compareText(left.category, right.category);
+    if (categoryComparison) return categoryComparison;
+    return compareNames(left, right);
+  });
+}
+
 /** Return a sorted copy of the catalogue products without changing the original array. */
 export function sortCatalogProducts(products, key = 'product', direction = 'asc') {
   const multiplier = direction === 'desc' ? -1 : 1;

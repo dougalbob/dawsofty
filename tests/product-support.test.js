@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import Database from 'better-sqlite3';
 import { x as extractTar } from 'tar';
-import { isIsoDate, londonToday, oneMonthBefore, versionCheckProblem, formatUkDate } from '../src/lib/version-check.js';
+import { isIsoDate, londonToday, oneMonthBefore, versionCheckProblem, formatUkDate, parseUkDateToIso, formatVersionDate } from '../src/lib/version-check.js';
 import { openDatabase, closeDatabaseForTests, getDatabase } from '../src/lib/server/database.js';
 import { createBackup } from '../src/lib/server/backup.js';
 import { reassignMetadata } from '../src/lib/server/unmatched.js';
@@ -52,7 +52,23 @@ test('UK today and one-month bounds use calendar dates', () => {
   assert.equal(oneMonthBefore('2026-03-31'), '2026-02-28');
   assert.equal(oneMonthBefore('2028-03-31'), '2028-02-29');
   assert.equal(oneMonthBefore('2026-01-15'), '2025-12-15');
-  assert.equal(formatUkDate('2026-11-15'), '15.11.2026');
+  assert.equal(formatUkDate('2026-11-15'), '15/11/2026');
+});
+
+test('version dates parse from ISO or UK formats and display as dd/mm/yyyy', () => {
+  assert.equal(parseUkDateToIso('2026-01-05'), '2026-01-05');
+  assert.equal(parseUkDateToIso('05/01/2026'), '2026-01-05');
+  assert.equal(parseUkDateToIso('05.01.2026'), '2026-01-05');
+  assert.equal(parseUkDateToIso('29/02/2024'), '2024-02-29');
+  assert.equal(parseUkDateToIso('29/02/2026'), '');
+  assert.equal(parseUkDateToIso('31/02/2026'), '');
+  assert.equal(parseUkDateToIso('2.4.1'), '');
+  assert.equal(parseUkDateToIso('2026'), '');
+  assert.equal(parseUkDateToIso(''), '');
+  assert.equal(formatVersionDate('2026-01-05'), '05/01/2026');
+  assert.equal(formatVersionDate('05/01/2026'), '05/01/2026');
+  assert.equal(formatVersionDate('legacy text'), 'legacy text');
+  assert.equal(formatVersionDate(''), '');
 });
 
 test('version date is accepted today, within the last month, and rejected outside that window', () => {

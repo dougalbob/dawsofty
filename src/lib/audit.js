@@ -1,4 +1,5 @@
 // Metadata audit criteria, shared by the admin audit route and the browser-only demo audit.
+import { parseUkDateToIso } from './version-check.js';
 
 function isBlankValue(value) {
   return value === null || value === undefined || value === '';
@@ -10,7 +11,10 @@ export function auditMissing(product) {
     ['Product image', !product.image],
     ['Description', !product.description?.trim()],
     ['Installation instructions', !product.instructions?.trim()],
-    ['Software date / version', !product.date?.trim()],
+    // A version date that cannot be read as a calendar date (e.g. legacy free
+    // text left behind by the old text field) counts as missing, so the audit
+    // lists every such product in one place.
+    ['Version date', !parseUkDateToIso(product.date || '')],
     ['Developer', !product.maker?.trim()],
     ['Vendor website', !product.website?.trim()],
     ['Product website', !product.productWebsite?.trim()],
