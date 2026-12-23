@@ -73,6 +73,7 @@ test('metrics totals and category sizes count catalogued files, not just archive
     assert.deepEqual(metrics.categories.map((entry) => entry.name),
       ['Native Instruments', 'Drums', 'Audio Utilities']);
     const drums = metrics.categories[1];
+    assert.equal(drums.files, 2);
     assert.equal(drums.filesBytes, 9 * GB);
     assert.equal(drums.archiveBytes, 8 * GB);
     assert.equal(drums.products, 1);
@@ -128,6 +129,8 @@ test('a baseline snapshot is seeded once and scan snapshots append in order', as
     assert.equal(first.snapshots[0].takenAt, NOW.toISOString());
     assert.equal(first.snapshots[0].productsFound, 3);
     assert.equal(first.snapshots[0].filesBytes, 29 * GB + 100 * MB);
+    assert.equal(first.snapshots[0].categories.Drums.filesBytes, 9 * GB);
+    assert.equal(first.snapshots[0].categories['Native Instruments'].filesBytes, 20 * GB);
 
     assert.equal(getLibraryMetrics(db, NOW).snapshots.length, 1);
 
@@ -142,6 +145,7 @@ test('a baseline snapshot is seeded once and scan snapshots append in order', as
     const snapshots = getLibraryMetrics(db, NOW).snapshots;
     assert.equal(snapshots.length, 2);
     assert.equal(snapshots[1].filesBytes, 31 * GB);
+    assert.deepEqual(snapshots[1].categories, {});
   } finally {
     db.close();
     await rm(directory, { recursive: true, force: true });
