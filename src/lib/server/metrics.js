@@ -87,8 +87,9 @@ function aggregateActiveProducts(db) {
     filesBytes += productFilesBytes;
     fileCount += productFileCount;
 
-    const categoryTotals = categories.get(category) || { name: category, products: 0, archiveBytes: 0, filesBytes: 0 };
+    const categoryTotals = categories.get(category) || { name: category, products: 0, files: 0, archiveBytes: 0, filesBytes: 0 };
     categoryTotals.products += 1;
+    categoryTotals.files += productFileCount;
     categoryTotals.archiveBytes += productArchiveBytes;
     categoryTotals.filesBytes += productFilesBytes;
     categories.set(category, categoryTotals);
@@ -240,15 +241,23 @@ export function getLibraryMetrics(db = getDatabase(), now = new Date()) {
   monthlyActiveCounts(db, months);
 
   const snapshots = db.prepare(`
-    SELECT taken_at, products_found, archive_bytes, files_bytes
+    SELECT taken_at, products_found, archive_bytes, files_bytes, categories_json
     FROM library_snapshots
     ORDER BY taken_at ASC, rowid ASC
-  `).all().map((row) => ({
-    takenAt: row.taken_at,
-    productsFound: row.products_found,
-    archiveBytes: row.archive_bytes,
-    filesBytes: row.files_bytes
-  }));
+  `).all().map((row) => {
+    let categories = {};
+    try {
+      const parsed = JSON.parse(row.categories_json || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) categories = parsed;
+    } catch { categories = {}; }
+    return {
+      takenAt: row.taken_at,
+      productsFound: row.products_found,
+      archiveBytes: row.archive_bytes,
+      filesBytes: row.files_bytes,
+      categories
+    };
+  });
 
   return {
     generatedAt: now.toISOString(),

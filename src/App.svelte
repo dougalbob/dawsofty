@@ -6,6 +6,7 @@
   import { formatUkDate, formatVersionDate, parseUkDateToIso, versionCheckProblem } from './lib/version-check.js';
   import { auditMissing } from './lib/audit.js';
   import { orderProductsByCategory, sortCatalogProducts } from './lib/catalog-sort.js';
+  import { categoryBarWidthPercent, featuredSnapshotDelta, splitLibraryCategories } from './lib/metrics-display.js';
   import GuidedTour from './lib/GuidedTour.svelte';
   import NotificationBell from './lib/NotificationBell.svelte';
   import TicketModal from './lib/TicketModal.svelte';
@@ -66,6 +67,7 @@
   let metricsBusy = false;
   let metricsError = '';
   let metricsScale = 'linear';
+  let metricsSampleScale = 'linear';
   let wishMode = false; metricsMode = false;
   let wishes = initialWishes;
   let wishMessage = '';
@@ -1809,15 +1811,23 @@
     return new Date(Date.UTC(year, monthNumber - 1, 1)).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
   }
 
-  function categoryBarWidth(category) {
-    if (!metrics?.categories?.length) return 0;
-    const max = metrics.categories[0].filesBytes || 0;
-    if (!max || !category.filesBytes) return 0;
-    const percentage = metricsScale === 'log'
-      ? (Math.log10(category.filesBytes + 1) / Math.log10(max + 1)) * 100
-      : (category.filesBytes / max) * 100;
-    return Math.max(percentage, metricsScale === 'log' ? 2 : 0.5);
-  }
+  $: metricsScaleValue = metricsScale;
+  $: metricsCategoryWidths = (() => {
+    const audioCategories = metricsLibraryGroups.audioSoftware;
+    if (!audioCategories.length) return {};
+    const max = audioCategories[0].filesBytes || 0;
+    return Object.fromEntries(audioCategories.map((category) => [
+      category.name,
+      categoryBarWidthPercent(category.filesBytes, max, metricsScaleValue)
+    ]));
+  })();
+  $: metricsSampleMax = metricsLibraryGroups.sampleLibraries.reduce((max, entry) => Math.max(max, entry.filesBytes), 0);
+  $: metricsSampleScaleValue = metricsSampleScale;
+  $: metricsSampleWidths = Object.fromEntries(metricsLibraryGroups.sampleLibraries.map((category) => [
+    category.name,
+    categoryBarWidthPercent(category.filesBytes, metricsSampleMax, metricsSampleScaleValue)
+  ]));
+  $: metricsLibraryGroups = splitLibraryCategories(metrics?.categories || []);
 
   function openMetricsProduct(entry) {
     const product = products.find((item) => item.id === entry.id);
@@ -1846,8 +1856,9 @@
       enriched.push({ id: product.id, name: product.name, category, maker, archiveBytes: bytes, filesBytes: bytes, fileCount: product.files?.length || 0 });
       filesBytes += bytes;
       fileCount += product.files?.length || 0;
-      const categoryTotals = categories.get(category) || { name: category, products: 0, archiveBytes: 0, filesBytes: 0 };
+      const categoryTotals = categories.get(category) || { name: category, products: 0, files: 0, archiveBytes: 0, filesBytes: 0 };
       categoryTotals.products += 1;
+      categoryTotals.files += product.files?.length || 0;
       categoryTotals.archiveBytes += bytes;
       categoryTotals.filesBytes += bytes;
       categories.set(category, categoryTotals);
@@ -2415,12 +2426,19 @@
           <div class="metrics-card"><small>LAST SCAN</small><strong>{metrics.totals.lastScanAt ? new Date(metrics.totals.lastScanAt).toLocaleDateString('en-GB') : 'Not scanned yet'}</strong><span>{metrics.totals.lastScanProducts ?? '—'} products found</span></div>
         </div>
 
-        <section class="metrics-panel" aria-label="Size by category">
-          <div class="metrics-panel-head"><div><h2>Size by category</h2><p class="muted">Catalogued files on disk per top-level category, largest first.</p></div><div class="bulk-mode" role="group" aria-label="Category bar scale"><button type="button" class:active={metricsScale === 'linear'} aria-pressed={metricsScale === 'linear'} onclick={() => metricsScale = 'linear'}>Linear</button><button type="button" class:active={metricsScale === 'log'} aria-pressed={metricsScale === 'log'} onclick={() => metricsScale = 'log'}>Log</button></div></div>
-          {#if metrics.categories.length}
-            <div class="metrics-bars">{#each metrics.categories as category (category.name)}<div class="metrics-bar-row"><span class="metrics-bar-name"><strong>{category.name}</strong><small>{formatCount(category.products)} products · archives {formatFileSize(category.archiveBytes)}</small></span><span class="metrics-bar-track"><span class="metrics-bar-fill" style:width={`${categoryBarWidth(category)}%`}></span></span><span class="metrics-bar-value">{formatFileSize(category.filesBytes)} <small>{Math.round(category.share * 100)}%</small></span></div>{/each}</div>
-            <p class="muted metrics-note">Bars use a {metricsScale} scale so huge categories (such as Drums and Native Instruments) do not flatten the rest — the GB values are exact either way. “On disk” sums every catalogued file, so extracted libraries count at full size; the backup folder inside the library and hidden files are excluded by the scanner.</p>
-          {:else}<p class="muted">No products catalogued yet.</p>{/if}
+                        <section class="metrics-panel" aria-label="Sample libraries">
+          <div class="metrics-panel-head"><div><h2>Sample libraries</h2><p class="muted">Drums and Native Instruments only, scaled to the larger of the two so they do not dominate the Audio software card below. Use Log if one pulls far ahead of the other.</p></div><div class="bulk-mode" role="group" aria-label="Sample libraries bar scale"><button type="button" class:active={metricsSampleScale === 'linear'} aria-pressed={metricsSampleScale === 'linear'} onclick={() => metricsSampleScale = 'linear'}>Linear</button><button type="button" class:active={metricsSampleScale === 'log'} aria-pressed={metricsSampleScale === 'log'} onclick={() => metricsSampleScale = 'log'}>Log</button></div></div>
+          {#if metricsLibraryGroups.sampleLibraries.length}
+            <div class="metrics-bars">{#each metricsLibraryGroups.sampleLibraries as category (category.name)}{@const delta = featuredSnapshotDelta(metrics.snapshots, category.name)}<div class="metrics-bar-row"><span class="metrics-bar-name"><strong>{category.name}</strong><small>{formatCount(category.products)} products · archives {formatFileSize(category.archiveBytes)}{#if delta} · recorded since {new Date(delta.fromTakenAt).toLocaleDateString('en-GB')}: {delta.deltaBytes >= 0 ? '+' : '−'}{formatFileSize(Math.abs(delta.deltaBytes))}{#if delta.percent !== null} ({delta.percent >= 0 ? '+' : '−'}{Math.abs(delta.percent).toFixed(Math.abs(delta.percent) >= 100 ? 0 : 1)}%){/if}{/if}</small></span><span class="metrics-bar-track"><span class="metrics-bar-fill" style:width={`${metricsSampleWidths[category.name] ?? 0}%`}></span></span><span class="metrics-bar-value">{formatFileSize(category.filesBytes)} <small>{Math.round(category.share * 100)}%</small></span></div>{/each}</div>
+          {:else}<p class="muted">No Drums or Native Instruments categories in the library.</p>{/if}
+        </section>
+
+        <section class="metrics-panel" aria-label="Audio software">
+          <div class="metrics-panel-head"><div><h2>Audio software</h2><p class="muted">Every category except Drums and Native Instruments (in Sample libraries above), largest first.</p></div><div class="bulk-mode" role="group" aria-label="Category bar scale"><button type="button" class:active={metricsScale === 'linear'} aria-pressed={metricsScale === 'linear'} onclick={() => metricsScale = 'linear'}>Linear</button><button type="button" class:active={metricsScale === 'log'} aria-pressed={metricsScale === 'log'} onclick={() => metricsScale = 'log'}>Log</button></div></div>
+          {#if metricsLibraryGroups.audioSoftware.length}
+            <div class="metrics-bars">{#each metricsLibraryGroups.audioSoftware as category (category.name)}<div class="metrics-bar-row"><span class="metrics-bar-name"><strong>{category.name}</strong><small>{formatCount(category.products)} products · archives {formatFileSize(category.archiveBytes)}</small></span><span class="metrics-bar-track"><span class="metrics-bar-fill" style:width={`${metricsCategoryWidths[category.name] ?? 0}%`}></span></span><span class="metrics-bar-value">{formatFileSize(category.filesBytes)} <small>{Math.round(category.share * 100)}%</small></span></div>{/each}</div>
+            <p class="muted metrics-note">Bars are scaled within this card (largest category = full width), so excluding Drums and Native Instruments lets the remaining categories use the full width. Percentages are each category’s share of the whole library. “On disk” sums every catalogued file, so extracted libraries count at full size; the backup folder inside the library and hidden files are excluded by the scanner.</p>
+          {:else}<p class="muted">No categories outside Sample libraries yet.</p>{/if}
         </section>
 
         <section class="metrics-panel" aria-label="Growth by month">
