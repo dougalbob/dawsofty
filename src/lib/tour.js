@@ -119,7 +119,7 @@ export function buildTourSteps({
     steps.push({
       id: 'detail-install',
       title: 'Product details & install guides',
-      body: 'Check the developer, software date/version, archive size, current value (£), and the “last version date check” line — plus ✓ Approved when an install has been tested. Clicking the developer or release group (“See other … apps”) filters the library to matches as a removable chip. Installation instructions start expanded, with any attached PDF, TXT or JPG guides listed here.',
+      body: 'Check the developer, version date (dd/mm/yyyy), archive size, current value (£), and the “last version date check” line. Use ← Previous / Next → to step through products category by category, following the navigation bar order — plus ✓ Approved when an install has been tested. Clicking the developer or release group (“See other … apps”) filters the library to matches as a removable chip. Installation instructions start expanded, with any attached PDF, TXT or JPG guides listed here.',
       target: '[data-tour="detail-install"]',
       view: 'detail'
     });

@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { parseUkDateToIso } from '../version-check.js';
 
 export const DEFAULT_TAGS = [
   'Guitar', 'Bass', 'Drums', 'Drum Library', 'Piano', 'Synth', 'E.Piano', 'Organs',
@@ -84,6 +85,7 @@ const schema = `
     metadata_reassigned_to TEXT REFERENCES products(id) ON DELETE SET NULL,
     description TEXT NOT NULL DEFAULT '',
     instructions TEXT NOT NULL DEFAULT '',
+    -- Version date: ISO YYYY-MM-DD calendar date ('' when unset), displayed as dd/mm/yyyy.
     software_date TEXT NOT NULL DEFAULT '',
     developer_id TEXT REFERENCES developers(id) ON DELETE SET NULL,
     developer_name TEXT NOT NULL DEFAULT '',
@@ -213,6 +215,9 @@ export function openDatabase(filename) {
   if (!productColumns.has('version_checked_on')) {
     db.exec("ALTER TABLE products ADD COLUMN version_checked_on TEXT NOT NULL DEFAULT ''");
   }
+  if (!productColumns.has('software_date')) {
+    db.exec("ALTER TABLE products ADD COLUMN software_date TEXT NOT NULL DEFAULT ''");
+  }
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (3, ?)').run(new Date().toISOString());
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (4, ?)').run(new Date().toISOString());
@@ -308,7 +313,27 @@ export function openDatabase(filename) {
     CREATE INDEX IF NOT EXISTS notifications_ticket_idx ON notifications(ticket_id);
   `);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (14, ?)').run(new Date().toISOString());
+  // Version date became a real date field (migration 15). Older databases typed it
+  // by hand as dd/mm/yyyy; convert those rows (and dd.mm.yyyy) to ISO YYYY-MM-DD so
+  // the value binds to a date input and sorts chronologically. Blank stays blank and
+  // anything unrecognisable is left untouched — the metadata audit flags it as a
+  // missing/invalid Version date instead of silently discarding it. Idempotent, so
+  // it is safe to run on every startup (a no-op once every row is ISO or blank).
+  normalizeStoredVersionDates(db);
+  db.exec('CREATE INDEX IF NOT EXISTS products_software_date_idx ON products(software_date)');
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (15, ?)').run(new Date().toISOString());
   return db;
+}
+
+function normalizeStoredVersionDates(db) {
+  const rows = db.prepare("SELECT id, software_date FROM products WHERE software_date <> ''").all();
+  const update = db.prepare('UPDATE products SET software_date = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const row of rows) {
+      const isoDate = parseUkDateToIso(row.software_date);
+      if (isoDate && isoDate !== row.software_date) update.run(isoDate, row.id);
+    }
+  })();
 }
 
 let singleton;

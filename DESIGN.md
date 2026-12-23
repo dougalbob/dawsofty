@@ -25,7 +25,7 @@ App-managed product metadata:
 - Optional product-card image (JPG)
 - Additional description
 - Installation instructions, plus optional attached install-instruction files (PDF, TXT or JPG)
-- Software date/version date
+- Version date (calendar date, displayed dd/mm/yyyy)
 - Reusable developer record and vendor website, shared across products by the same developer
 - Product-specific website URL
 - Reusable release-group record
