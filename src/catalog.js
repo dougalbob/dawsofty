@@ -57,3 +57,19 @@ const demoTags = {
 for (const product of products) {
   product.tags = (demoTags[product.id] || []).map((name) => ({ id: '', name }));
 }
+
+// Demo-only community star ratings, so the sample catalogue shows averages on
+// cards without a server. sum/count are other people's ratings; the visitor's
+// own rating (kept in localStorage) is added on top by App.svelte, matching how
+// the real average includes every provisioned account's rating.
+export const demoRatingSeeds = {
+  1: { sum: 13, count: 3 },
+  2: { sum: 8, count: 2 },
+  3: { sum: 25, count: 5 },
+  4: { sum: 9, count: 2 },
+  5: { sum: 7, count: 2 },
+  8: { sum: 11, count: 3 },
+  11: { sum: 12, count: 3 },
+  12: { sum: 4, count: 1 },
+  15: { sum: 14, count: 3 }
+};

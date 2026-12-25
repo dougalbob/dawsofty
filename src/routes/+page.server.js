@@ -4,6 +4,7 @@ import { getDatabase } from '#lib/server/database.js';
 import { getUnreadNotificationCount } from '#lib/server/notifications.js';
 import { getPersonalStatuses, provisionedEmails } from '#lib/server/personal-status.js';
 import { getProductDownloadCounts } from '#lib/server/product-downloads.js';
+import { attachRatings } from '#lib/server/ratings.js';
 import { getAdminTicketCounts, getOpenTicketMapForUser } from '#lib/server/tickets.js';
 import { listWishes } from '#lib/server/wishlist.js';
 
@@ -18,12 +19,12 @@ export function load({ locals }) {
   const canRaiseTicket = dev || Boolean(locals.access?.authenticated && email && (role === 'admin' || role === 'user'));
   const unreadNotificationCount = email ? getUnreadNotificationCount(db, email) : 0;
   const openTicketCount = role === 'admin' ? getAdminTicketCounts(db, email).totalOpenCount : 0;
-  const products = listProducts(db).map((product) => ({
+  const products = attachRatings(listProducts(db).map((product) => ({
     ...product,
     personalStatus: personalStatuses[product.id] || null,
     myTicket: myOpenTickets[product.id] || null,
     downloadCounts: getProductDownloadCounts(product.id, email, role, db)
-  }));
+  })), email, db);
   return {
     catalog: {
       configured: scanStatus.configured,

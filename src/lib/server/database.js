@@ -156,6 +156,16 @@ const schema = `
     PRIMARY KEY (email, product_id)
   );
 
+  CREATE TABLE IF NOT EXISTS product_ratings (
+    email TEXT NOT NULL REFERENCES personal_accounts(email) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (email, product_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS product_ratings_product_idx ON product_ratings(product_id);
+
   CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL
@@ -340,6 +350,20 @@ export function openDatabase(filename) {
     CREATE INDEX IF NOT EXISTS library_snapshots_taken_idx ON library_snapshots(taken_at);
   `);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (16, ?)').run(new Date().toISOString());
+  // Per-user star ratings (migration 17): one row per provisioned account and
+  // product, 1-5 stars. Community averages are computed from these rows, so a
+  // product rated only by you already averages to your own rating.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS product_ratings (
+      email TEXT NOT NULL REFERENCES personal_accounts(email) ON DELETE CASCADE,
+      product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (email, product_id)
+    );
+    CREATE INDEX IF NOT EXISTS product_ratings_product_idx ON product_ratings(product_id);
+  `);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (17, ?)').run(new Date().toISOString());
   return db;
 }
 
