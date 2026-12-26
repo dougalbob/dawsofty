@@ -473,3 +473,8 @@
 .metrics-dev-row{display:grid;grid-template-columns:minmax(120px,1fr) 1fr minmax(80px,110px);align-items:center;gap:12px;padding:10px 2px}
 @media(max-width:900px){.metrics-two-col{grid-template-columns:1fr}}
 @media(max-width:620px){.metrics-bar-row{grid-template-columns:1fr auto}.metrics-bar-track{grid-column:1/-1;order:3}.metrics-panel-head{flex-wrap:wrap}.metrics-growth-col small{font-size:8px;transform:none}}
+
+/* Search gets its own full-width row so it is never squeezed by the view toggles (portrait phones). */
+.toolbar-search{height:auto;display:block;margin-bottom:10px}
+.toolbar-search .search{width:100%}
+.toolbar-controls{justify-content:flex-end;margin-bottom:18px}
