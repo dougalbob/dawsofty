@@ -6,8 +6,15 @@ import { getAccessIdentity } from '#lib/server/access.js';
 startScannerScheduler();
 startBackupScheduler();
 
+// Public PWA assets: installation and icons must be fetchable without a Cloudflare
+// Access identity (the Cloudflare bypass covers these paths too). They hold no user data.
+const PUBLIC_PWA_PATHS = new Set(['/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']);
+
 export async function handle({ event, resolve }) {
   if (!dev && event.url.pathname === '/healthz' && event.request.method === 'GET') {
+    return resolve(event);
+  }
+  if (!dev && PUBLIC_PWA_PATHS.has(event.url.pathname) && (event.request.method === 'GET' || event.request.method === 'HEAD')) {
     return resolve(event);
   }
 
