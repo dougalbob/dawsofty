@@ -8,7 +8,8 @@ export async function GET({ params }) {
       product_support_files.sequence, products.name
     FROM product_support_files
     JOIN products ON products.id = product_support_files.product_id
-    WHERE product_support_files.id = ? AND product_support_files.product_id = ? AND products.active = 1
+    WHERE product_support_files.id = ? AND product_support_files.product_id = ?
+      AND product_support_files.usage = 'attachment' AND products.active = 1
   `).get(params.fileId, params.id);
   if (!row) return new Response('File not found.', { status: 404 });
 

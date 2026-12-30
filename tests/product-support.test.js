@@ -252,13 +252,19 @@ test('existing databases are upgraded to accept JPG install files without losing
     insert(db, 'old-pdf', 1, 'pdf');
     insert(db, 'old-txt', 2, 'txt');
     assert.throws(() => insert(db, 'early-jpg', 3, 'jpg'), /CHECK constraint/);
-    const before = db.prepare('SELECT * FROM product_support_files ORDER BY sequence').all();
+    const columns = 'id, product_id, sequence, extension, mime_type, stored_path, size_bytes, created_at';
+    const before = db.prepare(`SELECT ${columns} FROM product_support_files ORDER BY sequence`).all();
     db.close();
 
     // Opening twice proves the upgrade is safe to repeat on every start.
     openDatabase(filename).close();
     db = openDatabase(filename);
-    assert.deepEqual(db.prepare('SELECT * FROM product_support_files ORDER BY sequence').all(), before);
+    assert.deepEqual(db.prepare(`SELECT ${columns} FROM product_support_files ORDER BY sequence`).all(), before);
+    // Rebuilt rows keep their bytes and become downloadable attachments.
+    assert.deepEqual(
+      db.prepare('SELECT usage FROM product_support_files ORDER BY sequence').all().map((row) => row.usage),
+      ['attachment', 'attachment']
+    );
     insert(db, 'new-jpg', 3, 'jpg');
     assert.throws(() => insert(db, 'duplicate', 3, 'jpg'), /UNIQUE constraint/);
     assert.throws(() => insert(db, 'program', 4, 'exe'), /CHECK constraint/);
