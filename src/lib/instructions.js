@@ -10,12 +10,24 @@
 // `inline code`, fenced code blocks, bullet and numbered lists (nested by
 // indentation), > quotes, --- rules, [links](https://…), and ![alt](img:ID)
 // screenshots. Tables and raw HTML are intentionally not supported.
+//
+// A screenshot may carry a display width: ![alt](img:ID@50%) shows it at half
+// the width of the instruction column, keeping its aspect ratio. The editor
+// writes that suffix when the corner grip is dragged in the Preview tab; the
+// full-resolution file is always what the detail view opens in the lightbox.
 
 export const MAX_INSTRUCTION_LENGTH = 12000;
 
+// Screenshots may be shown narrower than the column so a big capture does not
+// swamp the steps. The width is a percentage of the column, so it stays
+// proportional on a phone, and the aspect ratio is never altered. 100% is the
+// default, so it is never written into the text.
+export const MIN_INSTRUCTION_IMAGE_WIDTH = 5;
+export const MAX_INSTRUCTION_IMAGE_WIDTH = 100;
+
 const IMAGE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const IMAGE_TOKEN_PATTERN = /^img:([A-Za-z0-9_-]{1,64})$/;
-const IMAGE_LINE_PATTERN = /^!\[([^\]\n]*)\]\(img:([A-Za-z0-9_-]{1,64})\)$/;
+const IMAGE_TARGET_PATTERN = /^img:([A-Za-z0-9_-]{1,64})(?:@(\d{1,3})%)?$/;
+const IMAGE_LINE_PATTERN = /^!\[([^\]\n]*)\]\(img:([A-Za-z0-9_-]{1,64})(?:@(\d{1,3})%)?\)$/;
 const LIST_ITEM_PATTERN = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const HEADING_PATTERN = /^(#{1,4})\s+(.*)$/;
 const RULE_PATTERN = /^(-{3,}|\*{3,}|_{3,})$/;
@@ -26,18 +38,33 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => HTML_ESCAPES[character]);
 }
 
+function clampWidth(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const percent = Number(value);
+  if (!Number.isFinite(percent)) return null;
+  if (percent < MIN_INSTRUCTION_IMAGE_WIDTH || percent >= MAX_INSTRUCTION_IMAGE_WIDTH) return null;
+  return Math.round(percent);
+}
+
+// Splits an image target into its screenshot id and optional display width.
+export function parseInstructionImageTarget(target) {
+  if (typeof target !== 'string') return { id: '', width: null };
+  const match = IMAGE_TARGET_PATTERN.exec(target.trim());
+  if (!match) return { id: '', width: null };
+  return { id: match[1], width: clampWidth(match[2]) };
+}
+
 export function parseInstructionImageToken(target) {
-  if (typeof target !== 'string') return '';
-  const match = IMAGE_TOKEN_PATTERN.exec(target.trim());
-  return match ? match[1] : '';
+  return parseInstructionImageTarget(target).id;
 }
 
 export function isValidInstructionImageId(value) {
   return typeof value === 'string' && IMAGE_ID_PATTERN.test(value);
 }
 
-export function instructionImageToken(imageId) {
-  return `img:${imageId}`;
+export function instructionImageToken(imageId, width = null) {
+  const percent = clampWidth(width);
+  return percent === null ? `img:${imageId}` : `img:${imageId}@${percent}%`;
 }
 
 export function instructionImageUrl(productId, imageId) {
@@ -50,7 +77,7 @@ export function instructionImageUrl(productId, imageId) {
 export function extractInstructionImageIds(text) {
   const ids = [];
   const seen = new Set();
-  const pattern = /!\[[^\]\n]*\]\(img:([A-Za-z0-9_-]{1,64})\)/g;
+  const pattern = /!\[[^\]\n]*\]\(img:([A-Za-z0-9_-]{1,64})(?:@\d{1,3}%)?\)/g;
   for (const match of String(text ?? '').matchAll(pattern)) {
     if (seen.has(match[1])) continue;
     seen.add(match[1]);
@@ -73,12 +100,32 @@ function safeHttpUrl(raw) {
   return url.toString();
 }
 
-function renderImage(imageId, alt, context) {
-  if (Array.isArray(context.imageIds) && !context.imageIds.includes(imageId)) {
-    return '<span class="instruction-image-missing">Screenshot removed</span>';
-  }
+function imageIsMissing(imageId, context) {
+  return Array.isArray(context.imageIds) && !context.imageIds.includes(imageId);
+}
+
+const MISSING_IMAGE_HTML = '<span class="instruction-image-missing">Screenshot removed</span>';
+
+// Every rendered screenshot carries a document-order key so the editor can map
+// a dragged image back to the exact token that produced it.
+function imageMarkup(imageId, alt, width, context) {
   const src = instructionImageUrl(context.productId, imageId);
-  return `<img class="instruction-image" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async">`;
+  const key = context.nextImageKey();
+  const widthStyle = width === null ? '' : ` style="width:${width}%"`;
+  return `<img class="instruction-image" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-image-key="${key}"${widthStyle} loading="lazy" decoding="async">`;
+}
+
+// An image alone in its paragraph becomes a figure: the holder wraps it so the
+// resized width also positions the editor's corner grip and width label.
+function figureMarkup(imageId, alt, width, context) {
+  const key = context.nextImageKey();
+  const src = instructionImageUrl(context.productId, imageId);
+  const widthAttribute = width === null ? '' : ` data-width="${width}"`;
+  const widthStyle = width === null ? '' : ` style="width:${width}%"`;
+  const caption = alt.trim() ? `<figcaption>${renderInline(alt.trim(), context)}</figcaption>` : '';
+  return `<figure class="instruction-figure"><span class="instruction-image-holder"${widthAttribute}${widthStyle}>`
+    + `<img class="instruction-image" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" data-image-key="${key}" loading="lazy" decoding="async">`
+    + `</span>${caption}</figure>`;
 }
 
 function italicEnd(text, start, marker) {
@@ -129,11 +176,17 @@ function renderInline(text, context) {
     if (character === '!' && text[index + 1] === '[') {
       const image = /^!\[([^\]\n]*)\]\(([^()\s]+)\)/.exec(rest);
       if (image) {
-        const imageId = parseInstructionImageToken(image[2]);
+        const target = parseInstructionImageTarget(image[2]);
         flushLiteral();
         // Only uploaded screenshots are rendered; any other image target stays
         // visible as literal text so the author can see what was not accepted.
-        html += imageId ? renderImage(imageId, image[1], context) : escapeHtml(image[0]);
+        if (!target.id) {
+          html += escapeHtml(image[0]);
+        } else if (imageIsMissing(target.id, context)) {
+          html += MISSING_IMAGE_HTML;
+        } else {
+          html += imageMarkup(target.id, image[1], target.width, context);
+        }
         index += image[0].length;
         continue;
       }
@@ -188,9 +241,12 @@ function renderParagraph(raw, context) {
   const lines = raw.split('\n').filter((line) => line.trim());
   if (lines.length && lines.every((line) => IMAGE_LINE_PATTERN.test(line.trim()))) {
     return lines.map((line) => {
-      const [, alt, imageId] = IMAGE_LINE_PATTERN.exec(line.trim());
-      const caption = alt.trim() ? `<figcaption>${renderInline(alt.trim(), context)}</figcaption>` : '';
-      return `<figure class="instruction-figure">${renderImage(imageId, alt, context)}${caption}</figure>`;
+      const [, alt, imageId, widthText] = IMAGE_LINE_PATTERN.exec(line.trim());
+      if (imageIsMissing(imageId, context)) {
+        const caption = alt.trim() ? `<figcaption>${renderInline(alt.trim(), context)}</figcaption>` : '';
+        return `<figure class="instruction-figure">${MISSING_IMAGE_HTML}${caption}</figure>`;
+      }
+      return figureMarkup(imageId, alt, clampWidth(widthText), context);
     }).join('');
   }
   return `<p>${renderInline(raw.replace(/\s+$/, ''), context)}</p>`;
@@ -326,9 +382,11 @@ function renderBlocks(text, context) {
 // product currently has: pass it to report removed screenshots, or null when the
 // caller has no image list (for example the demo catalogue).
 export function renderInstructions(text, options = {}) {
+  let nextKey = 0;
   const context = {
     productId: options.productId ?? '',
-    imageIds: Array.isArray(options.imageIds) ? options.imageIds.map(String) : null
+    imageIds: Array.isArray(options.imageIds) ? options.imageIds.map(String) : null,
+    nextImageKey: () => nextKey++
   };
   return renderBlocks(String(text ?? ''), context);
 }

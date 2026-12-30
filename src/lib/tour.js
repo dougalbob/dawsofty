@@ -128,7 +128,7 @@ export function buildTourSteps({
       steps.push({
         id: 'admin-editor',
         title: 'Editing products (admins)',
-        body: 'Admins: Edit product (top right) sets the JPG image, developer, release group and tags (search-as-you-type, up to 20 — new names join the shared list), ✓ Tested successful install, version-date-checked date, and £ value, where the € button converts a euro amount using the rate set in Admin. It also covers the description, the installation instructions (Write and Preview tabs, a formatting toolbar, and paste-or-drag screenshots that appear inside the steps), PDF, TXT or JPG install files, and vendor, product and related links. Inside a folder, ✎ Folder image sets that folder card’s branded cover.',
+        body: 'Admins: Edit product (top right) sets the JPG image, developer, release group and tags (search-as-you-type, up to 20 — new names join the shared list), ✓ Tested successful install, version-date-checked date, and £ value, where the € button converts a euro amount using the rate set in Admin. It also covers the description, the installation instructions (Write and Preview tabs, a formatting toolbar, and paste-or-drag screenshots that appear inside the steps — drag the corner of a screenshot in Preview to make it smaller while keeping its shape, and click one on the product page to see it full size), PDF, TXT or JPG install files, and vendor, product and related links. Inside a folder, ✎ Folder image sets that folder card’s branded cover.',
         target: '[data-tour="detail-edit"]',
         view: 'detail'
       });

@@ -499,7 +499,10 @@
 .installation-body a{color:var(--accent-soft);text-decoration:none}.installation-body a:hover{text-decoration:underline}
 .installation-body img.instruction-image{display:block;max-width:100%;height:auto;margin:10px 0;border:1px solid var(--line-2);border-radius:6px;background:var(--well);cursor:zoom-in}
 .installation-body figure.instruction-figure{margin:14px 0}
-.installation-body figure.instruction-figure img.instruction-image{margin:0}
+/* A resized screenshot carries its width on the holder, so the caption, the
+   editor grip and the width label all line up with the image itself. */
+.installation-body .instruction-image-holder{display:block;position:relative;max-width:100%}
+.installation-body .instruction-image-holder img.instruction-image{width:100%;margin:0}
 .installation-body figcaption{margin-top:6px;font-size:10px;color:var(--muted)}
 .installation-body .instruction-image-missing{display:inline-block;border:1px dashed var(--line-3);border-radius:5px;padding:8px 12px;color:var(--dim);font-size:10px}
 
@@ -529,3 +532,16 @@
 .instruction-help>div{margin-top:6px;font-size:9px;line-height:1.8;color:var(--muted)}
 .instruction-help code{background:var(--well);border:1px solid var(--line);border-radius:3px;padding:0 3px;font-size:9px}
 .instruction-count.over{color:var(--danger)}
+
+/* Editor-only resize affordance: the grip sits on the screenshot's corner and the
+   width label follows the drag. Neither appears on the product page. */
+.instructions-preview img.instruction-image{cursor:default}
+.instructions-preview .instruction-image-holder{touch-action:pan-y}
+.instructions-preview .instruction-image-holder::after{content:'';position:absolute;right:3px;bottom:3px;width:16px;height:16px;border-radius:4px;background-color:var(--surface-2);background-image:repeating-linear-gradient(135deg,var(--accent) 0 1.5px,transparent 1.5px 4px);border:1px solid var(--line-3);opacity:.45;transition:opacity .15s,box-shadow .15s;pointer-events:none}
+.instructions-preview .instruction-image-holder:hover::after{opacity:.95;box-shadow:0 0 0 3px var(--accent-line-2)}
+.instructions-preview .instruction-image-holder[data-width]::before{content:attr(data-width) '%';position:absolute;top:4px;right:4px;z-index:1;padding:1px 6px;border-radius:999px;background:var(--overlay);color:var(--accent);font:600 9px 'DM Sans',sans-serif;letter-spacing:.3px;pointer-events:none}
+.instruction-preview-panel.resizing{cursor:nwse-resize;user-select:none}
+.instruction-preview-panel.resizing *{user-select:none}
+.lightbox-actions{display:flex;align-items:center;gap:10px}
+.lightbox-actions a{color:var(--accent-soft);font-size:10px;text-decoration:none}
+.lightbox-actions a:hover{text-decoration:underline}
