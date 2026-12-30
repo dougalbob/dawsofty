@@ -399,6 +399,18 @@ export function openDatabase(filename) {
   allowInlineInstructionImages(db);
   db.exec('CREATE INDEX IF NOT EXISTS product_support_files_usage_idx ON product_support_files(usage)');
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (18, ?)').run(new Date().toISOString());
+  // Recently added (migration 19): the library visits of each signed-in account.
+  // previous_visit_at is the visit before the current one; it decides which
+  // products count as new. Emails are kept as the access identity, with no
+  // account row required, so admins and users alike are covered.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_visits (
+      email TEXT PRIMARY KEY,
+      previous_visit_at TEXT,
+      last_visit_at TEXT NOT NULL
+    );
+  `);
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (19, ?)').run(new Date().toISOString());
   return db;
 }
 
