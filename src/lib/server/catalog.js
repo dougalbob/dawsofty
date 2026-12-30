@@ -30,7 +30,7 @@ export function listProducts(db = getDatabase()) {
   `).all();
 
   const supportRows = db.prepare(`
-    SELECT id, product_id, sequence, extension, size_bytes
+    SELECT id, product_id, sequence, usage, extension, mime_type, size_bytes
     FROM product_support_files
     ORDER BY product_id, sequence
   `).all();
@@ -73,13 +73,25 @@ export function listProducts(db = getDatabase()) {
       currentValueGbp: row.current_value_gbp,
       testedInstall: Boolean(row.tested_install),
       versionCheckedOn: row.version_checked_on || '',
-      supportFiles: (supportByProduct.get(row.id) || []).map((support) => ({
-        id: support.id,
-        name: supportDownloadName(row.name, support.sequence, support.extension),
-        extension: support.extension,
-        sizeBytes: support.size_bytes,
-        url: `/api/products/${encodeURIComponent(row.id)}/support/${encodeURIComponent(support.id)}`
-      })),
+      supportFiles: (supportByProduct.get(row.id) || [])
+        .filter((support) => support.usage !== 'inline')
+        .map((support) => ({
+          id: support.id,
+          name: supportDownloadName(row.name, support.sequence, support.extension),
+          extension: support.extension,
+          sizeBytes: support.size_bytes,
+          url: `/api/products/${encodeURIComponent(row.id)}/support/${encodeURIComponent(support.id)}`
+        })),
+      // Screenshots referenced from the instructions as ![alt](img:<id>).
+      instructionImages: (supportByProduct.get(row.id) || [])
+        .filter((support) => support.usage === 'inline')
+        .map((support) => ({
+          id: support.id,
+          extension: support.extension,
+          mimeType: support.mime_type,
+          sizeBytes: support.size_bytes,
+          url: `/api/products/${encodeURIComponent(row.id)}/instructions/${encodeURIComponent(support.id)}`
+        })),
       kind: files.some((file) => /\.(?:rar|zip|r\d{2,}|z\d{2,})$/i.test(file.name)) ? 'Archive' : 'Library file',
       tags: tagsByProduct.get(row.id) || [],
       color: palette[index % palette.length],

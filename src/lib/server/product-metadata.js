@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { MAX_INSTRUCTION_LENGTH } from '../instructions.js';
 import { isIsoDate } from '../version-check.js';
 
 export class MetadataValidationError extends Error {
@@ -107,7 +108,7 @@ export function normalizeProductMetadata(input) {
 
   return {
     description: readText(input.description, 'Description', 12000),
-    instructions: readText(input.instructions, 'Installation instructions', 12000),
+    instructions: readText(input.instructions, 'Installation instructions', MAX_INSTRUCTION_LENGTH),
     // Version date: a calendar date stored as ISO YYYY-MM-DD ('' when unset), so it sorts chronologically.
     softwareDate: readIsoDate(input.softwareDate ?? input.date, 'Version date'),
     developerName: readText(input.developerName ?? input.maker, 'Developer', 160),

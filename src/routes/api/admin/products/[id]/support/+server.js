@@ -40,8 +40,8 @@ export async function POST({ params, request, locals }) {
     db.transaction(() => {
       const { next } = db.prepare('SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM product_support_files WHERE product_id = ?').get(product.id);
       db.prepare(`
-        INSERT INTO product_support_files (id, product_id, sequence, extension, mime_type, stored_path, size_bytes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO product_support_files (id, product_id, sequence, usage, extension, mime_type, stored_path, size_bytes, created_at)
+        VALUES (?, ?, ?, 'attachment', ?, ?, ?, ?, ?)
       `).run(randomUUID(), product.id, next, extension, mimeType, storedPath, buffer.length, now);
     })();
     committed = true;

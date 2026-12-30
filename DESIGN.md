@@ -24,7 +24,7 @@ Filesystem-derived fields:
 App-managed product metadata:
 - Optional product-card image (JPG)
 - Additional description
-- Installation instructions, plus optional attached install-instruction files (PDF, TXT or JPG)
+- Installation instructions written in a small Markdown subset (headings, bold/italic, inline and fenced code, bullet and numbered lists, quotes, links, and uploaded screenshots shown inside the steps), plus optional attached install-instruction files (PDF, TXT or JPG)
 - Version date (calendar date, displayed dd/mm/yyyy)
 - Reusable developer record and vendor website, shared across products by the same developer
 - Product-specific website URL
@@ -33,11 +33,18 @@ App-managed product metadata:
 - Optional current value in GBP
 - One or more related URLs (e.g. demonstrations)
 
-The product detail view places the product image above all product text, preserves its aspect ratio within a responsive frame, and shows installation instructions expanded by default (they can still be collapsed). The developer and release group values are links that open the library filtered to that value, shown as a removable "Filtered by" chip.
+The product detail view places the product image above all product text, preserves its aspect ratio within a responsive frame, and shows installation instructions expanded by default (they can still be collapsed), rendered from the Markdown subset with screenshots in place and clickable to enlarge. The developer and release group values are links that open the library filtered to that value, shown as a removable "Filtered by" chip.
 
 Grouping folders appear as cards in the same grid as products, listed first. A folder card can carry an optional app-managed branded cover image (JPG, admin upload); without one it falls back to a collage of its products' images. Clicking a folder card drills into it, where the products keep their own individual images.
 
 Archive delivery remains external (a read-only Copyparty server); Soundvault does not proxy archive bytes. When direct archive links are enabled, clicking an archive link records a product-level download start for the authenticated account. Repeated part clicks for a multipart archive are deduplicated per account and product for 30 minutes, so downloading all parts counts as one start. This is a start/click metric, not proof that the external server completed the download. Admins see the product total and their own count; standard users see only their own count.
+
+## Installation instructions
+Instructions are stored as text in a deliberately restricted Markdown subset, rendered by `src/lib/instructions.js`. Raw HTML is never accepted: every construct is rebuilt from escaped text, links accept only `http`/`https` without embedded credentials, and images accept only screenshots uploaded to the product. Tables and external images are not supported. Older plain-text instructions still render unchanged, because a single line break is kept as a line break rather than being collapsed.
+
+Screenshots are stored beside the downloadable install files in the app data `support/` folder and in the same `product_support_files` table, distinguished by a `usage` column (`attachment` or `inline`). They are therefore included in backups and carried over by unmatched-metadata reassignment without extra plumbing. A product may hold at most 24 screenshots of 10 MB each, JPG or PNG; PNG is allowed only for inline screenshots while attachments stay PDF/TXT/JPG. Each screenshot is served to signed-in users from `/api/products/[id]/instructions/[fileId]` with `Content-Disposition: inline` and immutable caching, while `/api/products/[id]/support/[fileId]` continues to serve downloads. Instructions reference a screenshot as `![alt text](img:<fileId>)`; the editor inserts the token, and a reference to a deleted screenshot renders as "Screenshot removed" rather than a broken image.
+
+The product editor offers Write and Preview tabs, a formatting toolbar, and paste-or-drag uploading: a pasted or dropped screenshot is uploaded and its token inserted at the cursor. The 12,000-character instruction limit is unchanged.
 
 ## Identity and reconciliation
 Persist an app-generated product ID so edits remain associated with a product across ordinary scans. A path is not a durable identity. Do not automatically transfer metadata when a product's path changes; keep unmatched metadata recoverable for an admin to review and reassign manually rather than destructively deleting it. Filesystem removals should be reflected in the active catalogue.
@@ -65,3 +72,4 @@ Maintain `Sandbox.md` for Arena environment issues and resolutions, and `Handoff
 - More detailed scan error reporting and audit/history for admin review actions
 - Whether the list view should be grouped by category, sorted by category, or offer both
 - Additional fields beyond those agreed above
+- Sharing one instruction guide across many products (the family-wide drum-expansion case), Markdown tables, and images hosted outside the app

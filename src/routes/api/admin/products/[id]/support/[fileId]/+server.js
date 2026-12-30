@@ -11,10 +11,14 @@ export async function DELETE({ params, request, locals }) {
   if (denied) return denied;
 
   const db = getDatabase();
-  const file = db.prepare('SELECT stored_path FROM product_support_files WHERE id = ? AND product_id = ?').get(params.fileId, params.id);
+  const file = db.prepare(`
+    SELECT stored_path FROM product_support_files
+    WHERE id = ? AND product_id = ? AND usage = 'attachment'
+  `).get(params.fileId, params.id);
   if (!file) return json({ error: 'Support file not found.' }, { status: 404 });
 
-  db.prepare('DELETE FROM product_support_files WHERE id = ? AND product_id = ?').run(params.fileId, params.id);
+  db.prepare("DELETE FROM product_support_files WHERE id = ? AND product_id = ? AND usage = 'attachment'")
+    .run(params.fileId, params.id);
   await removeStoredSupportFile(getDataDirectory(), file.stored_path).catch(() => {});
   return json({ product: listProducts(db).find((item) => item.id === params.id) });
 }

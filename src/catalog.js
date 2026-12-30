@@ -33,6 +33,30 @@ export const products = [
   {id:18,name:'Quantum Speaker CV30',maker:'Neutron Studios',category:'IRs',group:'Guitar Cab IRs',version:'—',date:'2026-06-15',kind:'Cabinet impulse response',size:'—',color:'silver',art:'◉',description:'Cabinet impulse response collection. Additional folders and files can be indexed as the library grows.'}
 ];
 
+// Demo-only rich instructions: the sample catalogue shows the Markdown subset the
+// product editor supports (headings, lists, code, bold) without needing a server.
+const demoInstructions = {
+  2: [
+    '## Before you start',
+    '',
+    '- Close your DAW before you move any files.',
+    '- Have the expansion pack archive ready to extract.',
+    '',
+    '## Steps',
+    '',
+    '1. Extract the archive until you have a folder similar to the release notes.',
+    '2. Move the **EZX3_PostMetal** folder into your Toontrack folder:',
+    '',
+    '```',
+    'C:\\Toontrack\\EZDrummer',
+    '```',
+    '',
+    '3. Restart your DAW. The pack appears under *Drums* in the EZX browser.',
+    '',
+    '> Expansion packs are already patched: you only need to move the folders.'
+  ].join('\n')
+};
+
 // Demo-only tags so the sample catalogue shows badges, filtering, and the tag picker.
 const demoTags = {
   1: ['Guitar', 'Plugin bundle'],
@@ -56,6 +80,7 @@ const demoTags = {
 };
 for (const product of products) {
   product.tags = (demoTags[product.id] || []).map((name) => ({ id: '', name }));
+  product.instructions = demoInstructions[product.id] || '';
 }
 
 // Demo-only community star ratings, so the sample catalogue shows averages on

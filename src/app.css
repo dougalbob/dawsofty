@@ -478,3 +478,54 @@
 .toolbar-search{height:auto;display:block;margin-bottom:10px}
 .toolbar-search .search{width:100%}
 .toolbar-controls{justify-content:flex-end;margin-bottom:18px}
+
+/* Installation instructions: the Markdown subset rendered by src/lib/instructions.js.
+   The editor preview reuses .installation-body so both places look identical. */
+.installation-body{margin-top:12px;color:var(--text-2);font-size:12px;line-height:1.7;max-width:680px;overflow-wrap:anywhere}
+.installation-body>:first-child{margin-top:0}
+.installation-body>:last-child{margin-bottom:0}
+.installation-body h3,.installation-body h4,.installation-body h5,.installation-body h6{font-family:Manrope,sans-serif;color:var(--text);margin:20px 0 8px;line-height:1.35;letter-spacing:-.2px}
+.installation-body h3{font-size:16px}.installation-body h4{font-size:14px}.installation-body h5{font-size:12px}.installation-body h6{font-size:11px;color:var(--text-3)}
+.installation-body p{margin:10px 0}
+.installation-body ul,.installation-body ol{margin:10px 0;padding-left:20px}
+.installation-body li{margin:4px 0}
+.installation-body li>ul,.installation-body li>ol{margin:4px 0}
+.installation-body strong{color:var(--text);font-weight:600}
+.installation-body code{background:var(--well);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-family:'DM Sans',ui-monospace,SFMono-Regular,monospace;font-size:11px;color:var(--text)}
+.installation-body pre.instruction-code{background:var(--well);border:1px solid var(--line);border-radius:6px;padding:11px 13px;overflow:auto;margin:12px 0}
+.installation-body pre.instruction-code code{display:block;background:none;border:0;padding:0;font-size:11px;line-height:1.6;white-space:pre}
+.installation-body blockquote{margin:12px 0;padding:2px 0 2px 12px;border-left:2px solid var(--accent-dim);color:var(--text-3)}
+.installation-body hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.installation-body a{color:var(--accent-soft);text-decoration:none}.installation-body a:hover{text-decoration:underline}
+.installation-body img.instruction-image{display:block;max-width:100%;height:auto;margin:10px 0;border:1px solid var(--line-2);border-radius:6px;background:var(--well);cursor:zoom-in}
+.installation-body figure.instruction-figure{margin:14px 0}
+.installation-body figure.instruction-figure img.instruction-image{margin:0}
+.installation-body figcaption{margin-top:6px;font-size:10px;color:var(--muted)}
+.installation-body .instruction-image-missing{display:inline-block;border:1px dashed var(--line-3);border-radius:5px;padding:8px 12px;color:var(--dim);font-size:10px}
+
+.instruction-editor{display:flex;flex-direction:column;gap:8px;font-weight:400}
+.instruction-tabs{display:flex;align-items:center;gap:4px}
+.instruction-tabs button{border:1px solid transparent;background:transparent;color:var(--muted);font-size:10px;font-weight:600;padding:5px 9px;border-radius:5px}
+.instruction-tabs button.chosen{border-color:var(--line-3);background:var(--well);color:var(--text)}
+.instruction-count{margin-left:auto;font-weight:400;color:var(--dim);font-size:9px}
+.instruction-toolbar{display:flex;flex-wrap:wrap;gap:4px}
+.instruction-toolbar button{min-width:28px;height:27px;padding:0 8px;border:1px solid var(--line-3);border-radius:5px;background:var(--well);color:var(--text-2);font-size:10px}
+.instruction-toolbar button:hover{border-color:var(--accent-line-2);color:var(--text)}
+.instruction-toolbar button:disabled{opacity:.55}
+.instruction-toolbar .instruction-insert{margin-left:auto;font-weight:600;color:var(--text)}
+.instruction-file-input{display:none}
+.instruction-editor textarea{width:100%;min-height:170px;background:var(--well);border:1px solid var(--line-3);border-radius:6px;padding:10px;color:var(--text);font:11px/1.6 'DM Sans';outline:none;resize:vertical}
+.instruction-editor textarea:focus{border-color:var(--accent-line-2)}
+.instruction-preview-panel{min-height:170px;max-height:360px;overflow:auto;border:1px solid var(--line-3);border-radius:6px;background:var(--surface);padding:12px 14px}
+.instruction-preview-panel .installation-body{margin-top:0}
+.instruction-empty{color:var(--dim);font-size:11px;margin:0}
+.instruction-images{display:flex;flex-direction:column;gap:6px}
+.instruction-thumb-row{display:flex;flex-wrap:wrap;gap:8px}
+.instruction-thumb{position:relative;width:84px;height:60px;border:1px solid var(--line-3);border-radius:5px;overflow:hidden;background:var(--well)}
+.instruction-thumb-insert{display:block;width:100%;height:100%;border:0;padding:0;background:none}
+.instruction-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.instruction-thumb-remove{position:absolute;top:2px;right:2px;width:18px;height:18px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--overlay);color:var(--text);font-size:12px;line-height:1}
+.instruction-help summary{cursor:pointer;font-size:9px;color:var(--muted)}
+.instruction-help>div{margin-top:6px;font-size:9px;line-height:1.8;color:var(--muted)}
+.instruction-help code{background:var(--well);border:1px solid var(--line);border-radius:3px;padding:0 3px;font-size:9px}
+.instruction-count.over{color:var(--danger)}

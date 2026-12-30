@@ -10,13 +10,16 @@ export const DEFAULT_TAGS = [
   'Plugin bundle', 'Reverb', 'Delay', 'Modulation', 'Samples', 'Kontakt'
 ];
 
-// Shared by the schema and the rebuild migration below, so new and upgraded databases match.
+// Shared by the schema and the rebuild migrations below, so new and upgraded databases match.
+// usage='attachment' rows are downloadable guides; usage='inline' rows are screenshots the
+// installation instructions show in place (JPG or PNG only).
 function supportFilesTableSql(tableName) {
   return `CREATE TABLE IF NOT EXISTS ${tableName} (
     id TEXT PRIMARY KEY,
     product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     sequence INTEGER NOT NULL,
-    extension TEXT NOT NULL CHECK (extension IN ('pdf', 'txt', 'jpg')),
+    usage TEXT NOT NULL DEFAULT 'attachment' CHECK (usage IN ('attachment', 'inline')),
+    extension TEXT NOT NULL CHECK (extension IN ('pdf', 'txt', 'jpg', 'png')),
     mime_type TEXT NOT NULL,
     stored_path TEXT NOT NULL,
     size_bytes INTEGER NOT NULL,
@@ -196,6 +199,32 @@ function allowJpgSupportFiles(db) {
   }
 }
 
+// SQLite cannot alter a CHECK constraint, so databases created before inline
+// instruction screenshots get the table rebuilt to allow PNG files and the usage
+// column. Existing rows stay downloadable attachments.
+function allowInlineInstructionImages(db) {
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'product_support_files'").get();
+  if (table.sql.includes("'png'") && table.sql.includes('usage')) return;
+  const existing = new Set(db.pragma('table_info(product_support_files)').map((column) => column.name));
+  const usageSelect = existing.has('usage') ? 'usage' : "'attachment'";
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(`
+        ${supportFilesTableSql('product_support_files_rebuild')};
+        INSERT INTO product_support_files_rebuild
+          (id, product_id, sequence, usage, extension, mime_type, stored_path, size_bytes, created_at)
+          SELECT id, product_id, sequence, ${usageSelect}, extension, mime_type, stored_path, size_bytes, created_at
+          FROM product_support_files;
+        DROP TABLE product_support_files;
+        ALTER TABLE product_support_files_rebuild RENAME TO product_support_files;
+      `);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+}
+
 export function openDatabase(filename) {
   if (filename !== ':memory:') {
     mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
@@ -364,6 +393,12 @@ export function openDatabase(filename) {
     CREATE INDEX IF NOT EXISTS product_ratings_product_idx ON product_ratings(product_id);
   `);
   db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (17, ?)').run(new Date().toISOString());
+  // Installation instructions (migration 18): screenshots can be shown inside the
+  // written steps. They live beside the download attachments in the same table
+  // and folder, so backups and unmatched-metadata reassignment already carry them.
+  allowInlineInstructionImages(db);
+  db.exec('CREATE INDEX IF NOT EXISTS product_support_files_usage_idx ON product_support_files(usage)');
+  db.prepare('INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (18, ?)').run(new Date().toISOString());
   return db;
 }
 

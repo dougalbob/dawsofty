@@ -119,7 +119,7 @@ export function buildTourSteps({
     steps.push({
       id: 'detail-install',
       title: 'Product details & install guides',
-      body: 'Check the developer, version date (dd/mm/yyyy), archive size, current value (£), and the “last version date check” line. Use ← Previous / Next → to step through products category by category, following the navigation bar order — plus ✓ Approved when an install has been tested. Clicking the developer or release group (“See other … apps”) filters the library to matches as a removable chip. Installation instructions start expanded, with any attached PDF, TXT or JPG guides listed here.',
+      body: 'Check the developer, version date (dd/mm/yyyy), archive size, current value (£), and the “last version date check” line. Use ← Previous / Next → to step through products category by category, following the navigation bar order — plus ✓ Approved when an install has been tested. Clicking the developer or release group (“See other … apps”) filters the library to matches as a removable chip. Installation instructions start expanded: written steps can use headings, lists, bold, code and links, with screenshots shown inside the text (click one to enlarge) and any attached PDF, TXT or JPG guides listed below.',
       target: '[data-tour="detail-install"]',
       view: 'detail'
     });
@@ -128,7 +128,7 @@ export function buildTourSteps({
       steps.push({
         id: 'admin-editor',
         title: 'Editing products (admins)',
-        body: 'Admins: Edit product (top right) sets the JPG image, developer, release group and tags (search-as-you-type, up to 20 — new names join the shared list), ✓ Tested successful install, version-date-checked date, and £ value, where the € button converts a euro amount using the rate set in Admin. It also covers description, install notes, PDF, TXT or JPG install files, and vendor, product and related links. Inside a folder, ✎ Folder image sets that folder card’s branded cover.',
+        body: 'Admins: Edit product (top right) sets the JPG image, developer, release group and tags (search-as-you-type, up to 20 — new names join the shared list), ✓ Tested successful install, version-date-checked date, and £ value, where the € button converts a euro amount using the rate set in Admin. It also covers the description, the installation instructions (Write and Preview tabs, a formatting toolbar, and paste-or-drag screenshots that appear inside the steps), PDF, TXT or JPG install files, and vendor, product and related links. Inside a folder, ✎ Folder image sets that folder card’s branded cover.',
         target: '[data-tour="detail-edit"]',
         view: 'detail'
       });
