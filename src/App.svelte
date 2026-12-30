@@ -2656,7 +2656,10 @@
         <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label={lightboxImage.name || 'Screenshot preview'}>
           <div class="lightbox-head">
             <span>{lightboxImage.name || 'Screenshot'}</span>
-            <button type="button" class="close-modal" aria-label="Close preview" onclick={() => (lightboxImage = null)}>×</button>
+            <div class="lightbox-actions">
+              <a href={lightboxImage.url} target="_blank" rel="noopener noreferrer">Open original ↗</a>
+              <button type="button" class="close-modal" aria-label="Close preview" onclick={() => (lightboxImage = null)}>×</button>
+            </div>
           </div>
           <img src={lightboxImage.url} alt={lightboxImage.name || 'Screenshot preview'} />
         </div>

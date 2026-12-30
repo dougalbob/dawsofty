@@ -6,6 +6,7 @@ import {
   instructionImageUrl,
   isValidInstructionImageId,
   MAX_INSTRUCTION_LENGTH,
+  parseInstructionImageTarget,
   parseInstructionImageToken,
   renderInstructions
 } from '../src/lib/instructions.js';
@@ -86,17 +87,48 @@ test('bullet and numbered lists nest by indentation', () => {
 test('screenshot tokens render as uploaded images, with alt text as a caption', () => {
   const productId = 'product-1';
   const imageId = '11111111-2222-3333-4444-555555555555';
+  const src = `/api/products/product-1/instructions/${imageId}`;
   assert.equal(renderInstructions(`![The extracted pack](img:${imageId})`, { productId, imageIds: [imageId] }),
-    `<figure class="instruction-figure"><img class="instruction-image" src="/api/products/product-1/instructions/${imageId}" alt="The extracted pack" loading="lazy" decoding="async"><figcaption>The extracted pack</figcaption></figure>`);
+    `<figure class="instruction-figure"><span class="instruction-image-holder"><img class="instruction-image" src="${src}" alt="The extracted pack" data-image-key="0" loading="lazy" decoding="async"></span><figcaption>The extracted pack</figcaption></figure>`);
   // Mixed with text: the image stays inline in the paragraph.
   assert.equal(renderInstructions(`Move it here ![Shot](img:${imageId}) then restart.`, { productId, imageIds: [imageId] }),
-    `<p>Move it here <img class="instruction-image" src="/api/products/product-1/instructions/${imageId}" alt="Shot" loading="lazy" decoding="async"> then restart.</p>`);
+    `<p>Move it here <img class="instruction-image" src="${src}" alt="Shot" data-image-key="0" loading="lazy" decoding="async"> then restart.</p>`);
   // No caption for an empty alt.
   assert.equal(renderInstructions(`![](img:${imageId})`, { productId, imageIds: [imageId] }),
-    `<figure class="instruction-figure"><img class="instruction-image" src="/api/products/product-1/instructions/${imageId}" alt="" loading="lazy" decoding="async"></figure>`);
+    `<figure class="instruction-figure"><span class="instruction-image-holder"><img class="instruction-image" src="${src}" alt="" data-image-key="0" loading="lazy" decoding="async"></span></figure>`);
   // Alt text is escaped and token ids are URL-encoded.
   assert.equal(renderInstructions('![<b>shot</b>](img:abc_def-123)', { productId, imageIds: ['abc_def-123'] }),
-    '<figure class="instruction-figure"><img class="instruction-image" src="/api/products/product-1/instructions/abc_def-123" alt="&lt;b&gt;shot&lt;/b&gt;" loading="lazy" decoding="async"><figcaption>&lt;b&gt;shot&lt;/b&gt;</figcaption></figure>');
+    '<figure class="instruction-figure"><span class="instruction-image-holder"><img class="instruction-image" src="/api/products/product-1/instructions/abc_def-123" alt="&lt;b&gt;shot&lt;/b&gt;" data-image-key="0" loading="lazy" decoding="async"></span><figcaption>&lt;b&gt;shot&lt;/b&gt;</figcaption></figure>');
+  // Keys follow document order, so the editor can rewrite the dragged token.
+  assert.match(renderInstructions(`![a](img:one)\n\n![b](img:two)`, { productId, imageIds: ['one', 'two'] }),
+    /data-image-key="0"[\s\S]*data-image-key="1"/);
+});
+
+test('screenshots can be shown narrower than the column without changing their ratio', () => {
+  const productId = 'product-1';
+  const imageId = 'abc123';
+  const src = `/api/products/product-1/instructions/${imageId}`;
+  // A standalone screenshot keeps its width on the holder so the caption and the
+  // editor grip line up with the resized image.
+  assert.equal(renderInstructions(`![Shot](img:${imageId}@45%)`, { productId, imageIds: [imageId] }),
+    `<figure class="instruction-figure"><span class="instruction-image-holder" data-width="45" style="width:45%"><img class="instruction-image" src="${src}" alt="Shot" data-image-key="0" loading="lazy" decoding="async"></span><figcaption>Shot</figcaption></figure>`);
+  // Inline screenshots carry the width on the image itself.
+  assert.equal(renderInstructions(`Text ![Shot](img:${imageId}@30%) more`, { productId, imageIds: [imageId] }),
+    `<p>Text <img class="instruction-image" src="${src}" alt="Shot" data-image-key="0" style="width:30%" loading="lazy" decoding="async"> more</p>`);
+  // Full width needs no suffix and adds nothing to the markup.
+  assert.match(renderInstructions(`![Shot](img:${imageId}@100%)`, { productId, imageIds: [imageId] }), /<span class="instruction-image-holder"><img/);
+  // Out-of-range or malformed widths fall back to the natural width, and the
+  // screenshot still renders.
+  for (const width of ['0%', '4%', '101%', '150%']) {
+    const html = renderInstructions(`![Shot](img:${imageId}@${width})`, { productId, imageIds: [imageId] });
+    assert.match(html, /<img class="instruction-image" src="\/api\/products\/product-1\/instructions\/abc123" alt="Shot"/, width);
+    assert.doesNotMatch(html, /style="width:/, width);
+  }
+  // A malformed size is not a token at all: it stays visible as literal text.
+  assert.equal(renderInstructions(`![Shot](img:${imageId}@abc)`, { productId, imageIds: [imageId] }),
+    '<p>![Shot](img:abc123@abc)</p>');
+  // A width never leaks into the URL or the id.
+  assert.match(renderInstructions(`![Shot](img:${imageId}@45%)`, { productId, imageIds: [imageId] }), /instructions\/abc123"/);
 });
 
 test('removed screenshots are reported only when the caller supplies the image list', () => {
@@ -119,9 +151,17 @@ test('screenshot helpers validate ids and collect references', () => {
   assert.equal(isValidInstructionImageId('abc"onerror'), false);
   assert.equal(isValidInstructionImageId(''), false);
   assert.equal(instructionImageToken('abc'), 'img:abc');
+  assert.equal(instructionImageToken('abc', 45), 'img:abc@45%');
+  assert.equal(instructionImageToken('abc', 0), 'img:abc');
+  assert.equal(instructionImageToken('abc', 150), 'img:abc');
+  assert.equal(instructionImageToken('abc', 44.6), 'img:abc@45%');
+  assert.deepEqual(parseInstructionImageTarget('img:abc@45%'), { id: 'abc', width: 45 });
+  assert.deepEqual(parseInstructionImageTarget('img:abc'), { id: 'abc', width: null });
+  assert.deepEqual(parseInstructionImageTarget('img:abc@101%'), { id: 'abc', width: null });
+  assert.deepEqual(parseInstructionImageTarget('not-an-image'), { id: '', width: null });
   assert.equal(instructionImageUrl('product 1', 'img id'), '/api/products/product%201/instructions/img%20id');
   assert.deepEqual(
-    extractInstructionImageIds('![a](img:one) text ![b](img:two) ![c](img:one) ![d](https://example.com/x.png)'),
+    extractInstructionImageIds('![a](img:one) text ![b](img:two@40%) ![c](img:one) ![d](https://example.com/x.png)'),
     ['one', 'two']
   );
 });
