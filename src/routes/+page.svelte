@@ -14,6 +14,7 @@
   userEmail={data.userEmail}
   canPersonalize={data.canPersonalize}
   canRaiseTicket={data.canRaiseTicket}
+  initialPreviousVisitAt={data.previousVisitAt}
   initialUnreadCount={data.unreadNotificationCount}
   initialWishes={data.wishes} initialOpenTicketCount={data.openTicketCount}
 />
